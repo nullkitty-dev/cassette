@@ -100,6 +100,15 @@ public final class Bundler {
      */
     private static final class Assembly {
 
+        /**
+         * The most bytes of imported sources one bundle inlines.
+         *
+         * <p>Counted in bytes because that is known before a source is decoded. Sources the
+         * caller names are not counted: how much to bundle is the caller's decision, and how
+         * much an import graph multiplies it is not.
+         */
+        private static final long MAX_INLINED_BYTES = 64L << 20;
+
         private final BundleOptions options;
 
         private final List<Diagnostic> diagnostics = new ArrayList<>();
@@ -114,6 +123,13 @@ public final class Bundler {
         private final List<AtRule> hoisted = new ArrayList<>();
 
         private boolean depthReported;
+
+        /**
+         * Bytes of imported sources inlined so far, against {@link #MAX_INLINED_BYTES}.
+         */
+        private long inlinedBytes;
+
+        private boolean sizeReported;
 
         private int rulesSoFar;
 
@@ -255,6 +271,15 @@ public final class Bundler {
                 return List.of();
             }
 
+            // A repeated import is inlined every time, so the depth bound alone leaves the
+            // total exponential: each of 64 levels importing the next twice is 2^64 sheets.
+            if (this.inlinedBytes + target.content().length > MAX_INLINED_BYTES) {
+                reportSize(rule);
+                return strand(rule, enclosing, prelude);
+            }
+
+            this.inlinedBytes += target.content().length;
+
             this.active.add(target.id());
 
             int importedBase = this.layout.nextBase();
@@ -303,6 +328,20 @@ public final class Bundler {
                                                   + this.options.maxImportDepth()
                                                   + " levels; this chain was cut here, and any "
                                                   + "others that hit the bound are not reported",
+                                                  rule.span()));
+        }
+
+        /**
+         * Reported once per bundle, like the depth bound.
+         */
+        private void reportSize(AtRule rule) {
+            if (this.sizeReported) {
+                return;
+            }
+
+            this.sizeReported = true;
+            this.diagnostics.add(Diagnostic.error("@import would inline more than 64 MiB in total; "
+                                                  + "this one and every later one is left in the output",
                                                   rule.span()));
         }
 

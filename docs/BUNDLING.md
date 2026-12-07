@@ -176,6 +176,12 @@ In CSS it genuinely applies twice and the later copy can win the cascade, so col
 
 **Import depth is bounded at 64**, and, like the parser's 512-level recursion bound, exceeding it is reported once rather than once per level.
 
+**What imports inline is bounded at 64 MiB per bundle.**
+Inlining every repeat makes the depth bound insufficient by itself: a chain of sheets each importing the next one twice inlines two to the power of its depth.
+The bound counts the bytes of every imported source, because a byte count is known before the source is decoded.
+An `@import` that would pass it is left in the output exactly as an unresolved one is, with one `ERROR` per bundle.
+Sources the caller names are not counted, since how much to bundle is the caller's decision and how much an import graph multiplies it is not.
+
 ### An unresolved import stays in the output
 
 If the importer returns empty, the `@import` rule survives verbatim and a `WARNING` names it.
@@ -333,8 +339,9 @@ Resolving one `@import`, in order:
    Empty -> leave the rule, `WARNING`, done.
 3. Resolved id already on the active stack -> `ERROR` naming the chain, rule dropped, done.
 4. Depth would exceed the bound -> `ERROR` once per bundle, rule dropped, done.
-5. Decode at the current cursor, parse, recurse into its imports.
-6. Wrap the contents per the prelude table, replace the `@import` node with the wrapper.
+5. Inlined bytes would exceed 64 MiB -> `ERROR` once per bundle, rule left in place, done.
+6. Decode at the current cursor, parse, recurse into its imports.
+7. Wrap the contents per the prelude table, replace the `@import` node with the wrapper.
 
 Diagnostics from every parse are merged into one list.
 They carry global spans already, so `SourceIndex.resolve` renders any of them against the file it came from.

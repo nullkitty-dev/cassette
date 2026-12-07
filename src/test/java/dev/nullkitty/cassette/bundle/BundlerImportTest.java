@@ -440,6 +440,23 @@ class BundlerImportTest {
 
             assertThat(minified(result)).isEmpty();
         }
+
+        @Test
+        void stopsInliningPastTheSizeBudgetAndReportsItOnce() {
+            // A repeated import is inlined every time, so the depth bound alone leaves the
+            // total exponential. One megabyte of comment is cheap to parse and counts in full.
+            Map1 importer = new Map1();
+            importer.with("big.css", "/*" + "x".repeat((1 << 20) - 4) + "*/");
+
+            String entry = "@import url(big.css);".repeat(70);
+            BundleResult result = bundle(importer, entry);
+
+            assertThat(result.diagnostics(Severity.ERROR)).singleElement()
+                                                          .satisfies(error -> assertThat(error.message()).contains("more than 64 MiB"));
+
+            // Sixty-four fit. The other six stay in the output for a runtime to resolve.
+            assertThat(minified(result)).isEqualTo("@import url(big.css);".repeat(6));
+        }
     }
 
     @Nested

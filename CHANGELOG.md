@@ -15,6 +15,10 @@
   Twenty-two nested levels of two selectors each turned 400 bytes into 419 MB.
   A rule that would flatten to more than 4,096 selectors is now dropped and reported as an error.
 
+* **Bundling no longer inlines without limit.**
+  A repeated `@import` is inlined every time, so an import graph could grow exponentially within the depth bound.
+  Imports now inline at most 64 MiB per bundle; an `@import` past that stays in the output and is reported once.
+
 ### Added
 
 * **`Flattener.flatten(Stylesheet, NestingExpansion, Consumer<Diagnostic>)`**, which reports each rule the selector budget dropped.
