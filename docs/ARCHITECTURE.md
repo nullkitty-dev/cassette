@@ -48,7 +48,7 @@ It adds a patent grant, which matters for infrastructure embedded in commercial 
 
 ## CSS Dialect Scope
 
-Nesting is CSS Nesting Module Level 1: explicit `&`, relaxed nesting where the spec allows it, and conditional group rules (`@media`, `@supports`, `@container`, `@layer`) containing nested style rules.
+Nesting is CSS Nesting Module Level 1: explicit `&`, relaxed nesting where the spec allows it, and group rules (`@media`, `@supports`, `@container`, `@layer`, `@starting-style`, `@scope`) containing nested style rules.
 
 `var()`, `calc()` and custom properties are opaque, stored as raw `ComponentValue` token lists, because a custom property's value is arbitrary token soup without computed-value context.
 A constant-folding pass over `calc()` could be layered on later without an AST redesign, since function arguments are already nested token lists.
@@ -171,14 +171,23 @@ record AtRule(String name, List<ComponentValue> prelude,
 
 record ConditionalGroupRule(String name, List<ComponentValue> prelude,
                             List<Node> body, long packedSpan)
-  implements Rule // @media, @supports, @container, @layer
+  implements Rule // @media, @supports, @container, @layer, @starting-style, @scope
 ```
 
 `AtRule.block` is component values, not nodes, because an opaque at-rule's block is opaque, and `null` there means a statement at-rule ended by `;`, which differs from an empty block.
 `ConditionalGroupRule.body` is `List<Node>` rather than `List<Rule>` because comments are real nodes and because a group rule nested inside a style rule may hold bare declarations.
 
 Most at-rules stay opaque, matching CSS Syntax's own grammar.
-But `@media`, `@supports`, `@container` and `@layer` can contain nested style rules per the Nesting spec, and flattening has to recurse into that structurally, so the distinction is encoded in the AST rather than discovered by duck-typing block contents.
+But `@media`, `@supports`, `@container`, `@layer`, `@starting-style` and `@scope` can contain nested style rules, and flattening has to recurse into that structurally, so the distinction is encoded in the AST rather than discovered by duck-typing block contents.
+
+The list is a list of names, and it was two short.
+`@starting-style` and `@scope` were opaque, so the rules inside them were never flattened, and a nested one was hoisted out bare with its parent selector gone.
+Adding a name changes the node type the same input produces, from `AtRule` to `ConditionalGroupRule`.
+That is a breaking change for a consumer switching on the type, and it will recur with the next grouping at-rule CSS adds.
+The record keeps its name although neither addition is conditional.
+
+`@scope` is read differently from the other five.
+Declarations written directly in it style the scope root, so its block is a style block even at the top of a stylesheet.
 
 Numbers keep their raw text next to a parsed `double`, because a `double` cannot tell `.500`, `+5` and `1e2` apart and all three have to round-trip byte-for-byte.
 The raw text is authoritative and the number is a derived view, which avoids committing to `double` versus `BigDecimal`.
@@ -391,6 +400,19 @@ A declaration written after a nested rule cascades after it, and hoisting it bac
 
 A nested conditional group rule is hoisted, so `.a { @media print { color: red } }` becomes `@media print { .a { color: red } }`.
 One nested inside another group rule is not: `@media print { @supports (...) { } }` stays nested, because merging conditions means evaluating media queries, a stated non-goal, and every engine that understands `@media` has understood nested ones since CSS 2.1.
+
+Two kinds of at-rule are not hoisted, and stay inside the style rule under its flattened selector.
+
+* `@scope`, because nested in a style rule its prelude is relative to that rule.
+  Hoisting it means rewriting the prelude's selectors, and the prelude is opaque component values.
+  The rules inside it are flattened, starting again with no parent, since a top-level `&` there stands for the scope root.
+* Any at-rule the parser keeps opaque, because nothing here can tell whether it depends on the selector.
+  A preprocessor's `.btn { @apply px-4 }` does, and hoisting it wrote a bare `@apply px-4;` at the top level.
+
+So "flattened" means no style rule inside a style rule.
+It does not mean no at-rule inside one.
+An engine that understands `@scope` understands nesting, so the nested form costs no target anything.
+An opaque at-rule that was invalid inside a style rule, a nested `@keyframes` say, stays invalid rather than being hoisted into validity.
 
 A top-level `&` is left alone.
 It has no parent to stand for, and rewriting it would be a guess about what the embedding document means by it.

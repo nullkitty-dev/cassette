@@ -18,10 +18,11 @@ import dev.nullkitty.cassette.ast.SourceSpan;
 import dev.nullkitty.cassette.ast.StyleRule;
 import dev.nullkitty.cassette.ast.Stylesheet;
 import dev.nullkitty.cassette.diagnostics.Diagnostic;
+import dev.nullkitty.cassette.text.Ascii;
 
 /**
  * Rewrites a nested stylesheet into a flat one: every style rule at the top level (or
- * directly inside a conditional group rule), every selector absolute.
+ * directly inside a group rule), every selector absolute.
  *
  * <p>Three things happen here:
  *
@@ -32,10 +33,16 @@ import dev.nullkitty.cassette.diagnostics.Diagnostic;
  *       {@code .a { color: red; .b { } background: blue }} becomes three rules, in that
  *       order, because a declaration written after a nested rule cascades after it and
  *       hoisting it back up would change which one wins.</li>
- *   <li><b>A nested conditional group rule is hoisted out</b> and its contents wrapped in
- *       the parent's selector: {@code .a { @media print { color: red } }} becomes
- *       {@code @media print { .a { color: red } }}.</li>
+ *   <li><b>A nested group rule is hoisted out</b> and its contents wrapped in the parent's
+ *       selector: {@code .a { @media print { color: red } }} becomes
+ *       {@code @media print { .a { color: red } }}. {@code @scope} is the exception.</li>
  * </ul>
+ *
+ * <p>Two kinds of at-rule stay inside the style rule they were written in, under its flattened
+ * selector, so the result can still hold an at-rule inside a style rule. {@code @scope} stays
+ * because its prelude is relative to that rule, though the rules inside it are flattened. An
+ * at-rule this parser keeps opaque stays because nothing here can tell whether it depends on
+ * the selector, and a preprocessor's {@code @apply} does. Hoisting either would drop the selector.
  *
  * <p>What does not happen: a group rule nested inside another group rule stays nested. Merging
  * {@code @media} conditions means evaluating media queries, which this library does not parse, and
@@ -144,7 +151,9 @@ public final class Flattener {
         switch (node) {
             case StyleRule rule -> styleRule(rule, parent, out);
 
-            case ConditionalGroupRule group -> groupRule(group, parent, out);
+            // Reached with a scope only at the top level or inside another group rule's
+            // parentless body; one nested in a style rule stays there, see inPlace.
+            case ConditionalGroupRule group -> groupRule(group, isScope(group) ? null : parent, out);
 
             // An at-rule this parser keeps opaque cannot contain a nested style rule, and a
             // comment or a stray declaration has nothing to flatten either.
@@ -178,12 +187,12 @@ public final class Flattener {
         List<Node> run = new ArrayList<>();
 
         for (Node item : rule.body()) {
-            if (item instanceof Rule nested) {
+            if (leavesItsParent(item)) {
                 emit(selectors, run, rule.span(), out);
-                child(nested, selectors, out);
+                child(item, selectors, out);
             }
             else {
-                run.add(item);
+                run.add(inPlace(item));
             }
         }
 
@@ -245,18 +254,52 @@ public final class Flattener {
         List<Node> run = new ArrayList<>();
 
         for (Node item : group.body()) {
-            if (item instanceof Rule nested) {
+            if (leavesItsParent(item)) {
                 emit(parent, run, group.span(), body);
-                child(nested, parent, body);
+                child(item, parent, body);
             }
             else {
-                run.add(item);
+                run.add(inPlace(item));
             }
         }
 
         emit(parent, run, group.span(), body);
 
         out.add(new ConditionalGroupRule(group.name(), group.prelude(), body, group.span()));
+    }
+
+    /**
+     * Whether flattening moves a node out of the style rule it sits in.
+     *
+     * <p>A nested style rule does, and so does a group rule whose block means the same around
+     * the parent's selector as inside it. Everything else stays where it is, under the
+     * flattened selector, because its meaning depends on that selector in a way this library
+     * cannot rewrite: {@code @scope}, whose prelude is relative to the parent, and any
+     * at-rule kept opaque, such as a preprocessor's {@code @apply}.
+     */
+    private static boolean leavesItsParent(Node item) {
+        return item instanceof StyleRule || item instanceof ConditionalGroupRule group && isScope(group) == false;
+    }
+
+    /**
+     * The node as it stays inside its parent: a scope with its own contents flattened.
+     *
+     * <p>Rules inside {@code @scope} start again with no parent. A top-level {@code &} there
+     * stands for the scope root, and the flattener leaves a top-level {@code &} alone.
+     */
+    private Node inPlace(Node item) {
+        if (item instanceof ConditionalGroupRule scope) {
+            List<Node> flattened = new ArrayList<>(1);
+            groupRule(scope, null, flattened);
+
+            return flattened.getFirst();
+        }
+
+        return item;
+    }
+
+    private static boolean isScope(ConditionalGroupRule group) {
+        return Ascii.equalsIgnoreCase(group.name(), "scope");
     }
 
     /**
@@ -284,7 +327,8 @@ public final class Flattener {
     }
 
     /**
-     * Whether a run holds anything a rule would be built for.
+     * Whether a run holds anything a rule would be built for: a declaration, or an at-rule
+     * that stays under the selector.
      *
      * <p>An indexed loop rather than a stream, and behind the {@code selectors == null}
      * short circuit rather than beside it: this runs once per run of declarations per
@@ -293,7 +337,7 @@ public final class Flattener {
      */
     private static boolean declares(List<Node> run) {
         for (int index = 0; index < run.size(); index++) {
-            if (run.get(index) instanceof Declaration) {
+            if (run.get(index) instanceof Declaration || run.get(index) instanceof Rule) {
                 return true;
             }
         }

@@ -175,6 +175,55 @@ class FlatteningTest {
     }
 
     /**
+     * At-rules that are not one of the four conditional group rules of CSS 2 and 3.
+     */
+    @Nested
+    class OtherAtRules {
+
+        @Test
+        void hoistsANestedStartingStyleAndKeepsItsParent() {
+            assertThat(flatten(".a { @starting-style { opacity: 0 } }")).isEqualTo("@starting-style{.a{opacity:0}}");
+        }
+
+        @Test
+        void flattensRulesInsideStartingStyle() {
+            assertThat(flatten("@starting-style { .a { .b { top: 0 } } }")).isEqualTo("@starting-style{.a .b{top:0}}");
+        }
+
+        @Test
+        void flattensRulesInsideScope() {
+            assertThat(flatten("@scope (.card) { .t { & .u { top: 0 } } }")).isEqualTo("@scope(.card){.t .u{top:0}}");
+        }
+
+        @Test
+        void keepsDeclarationsWrittenDirectlyInScope() {
+            // They style the scope root, so they have no selector to be wrapped in.
+            assertThat(flatten("@scope (.card) { color: red }")).isEqualTo("@scope(.card){color:red}");
+        }
+
+        @Test
+        void keepsANestedScopeInsideItsParentRule() {
+            // Its prelude is relative to the parent, so hoisting it would change what it matches.
+            assertThat(flatten(".a { @scope (.x) { .b { &.c { top: 0 } } } }")).isEqualTo(".a{@scope(.x){.b.c{top:0}}}");
+        }
+
+        @Test
+        void keepsAnUnknownAtRuleInsideItsParentRule() {
+            assertThat(flatten(".btn { @apply px-4; color: red }")).isEqualTo(".btn{@apply px-4;color:red}");
+        }
+
+        @Test
+        void keepsAnUnknownAtRuleUnderTheFlattenedSelector() {
+            assertThat(flatten(".a { .b { @apply x; } }")).isEqualTo(".a .b{@apply x}");
+        }
+
+        @Test
+        void keepsAnUnknownAtRuleUnderItsSelectorWhenAGroupRuleIsHoisted() {
+            assertThat(flatten(".a { @media print { @apply x; } }")).isEqualTo("@media print{.a{@apply x}}");
+        }
+    }
+
+    /**
      * Flattening multiplies selectors, so a few hundred bytes of nesting can ask for gigabytes.
      */
     @Nested

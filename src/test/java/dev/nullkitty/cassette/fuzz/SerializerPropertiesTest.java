@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.List;
 
+import dev.nullkitty.cassette.ast.AtRule;
 import dev.nullkitty.cassette.ast.ConditionalGroupRule;
 import dev.nullkitty.cassette.ast.Node;
+import dev.nullkitty.cassette.ast.Rule;
 import dev.nullkitty.cassette.ast.StyleRule;
 import dev.nullkitty.cassette.ast.Stylesheet;
 import dev.nullkitty.cassette.parser.CssParser;
@@ -18,6 +20,7 @@ import dev.nullkitty.cassette.serializer.NodeTransform;
 import dev.nullkitty.cassette.serializer.Optimizations;
 import dev.nullkitty.cassette.serializer.Optimizer;
 import dev.nullkitty.cassette.serializer.SerializerOptions;
+import dev.nullkitty.cassette.text.Ascii;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 
@@ -84,15 +87,30 @@ class SerializerPropertiesTest {
         assertThat(optimize(once)).isEqualTo(once);
     }
 
+    /**
+     * A flattened style rule holds no style rule and no group rule that could have left it.
+     *
+     * <p>An opaque at-rule and an {@code @scope} may stay: each means what it means because of
+     * the rule around it, so flattening keeps them under the flattened selector.
+     */
     @Property
-    void flatteningLeavesNoNestedRules(@ForAll(supplier = CssLikeArbitraries.Text.class) String input) {
+    void flatteningLeavesNoNestedStyleRules(@ForAll(supplier = CssLikeArbitraries.Text.class) String input) {
         Stylesheet flattened = CssParser.parse(serialize(input, FLATTENED)).ast();
 
         for (Node node : rules(flattened)) {
             if (node instanceof StyleRule rule) {
-                assertThat(rule.nestedRules()).as("nested rules survived flattening").isEmpty();
+                assertThat(rule.nestedRules()).as("nested rules survived flattening")
+                                              .noneMatch(SerializerPropertiesTest::shouldHaveLeft);
             }
         }
+    }
+
+    private static boolean shouldHaveLeft(Rule nested) {
+        return switch (nested) {
+            case StyleRule ignored -> true;
+            case ConditionalGroupRule group -> Ascii.equalsIgnoreCase(group.name(), "scope") == false;
+            case AtRule ignored -> false;
+        };
     }
 
     @Property

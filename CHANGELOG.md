@@ -25,6 +25,15 @@
 
 ### Changed
 
+* **`@starting-style` and `@scope` parse as `ConditionalGroupRule`, not `AtRule`.**
+  A consumer switching on the node type sees a different type for the same input.
+  The rules inside both are now flattened, and a nested `@starting-style` is hoisted around its parent's selector like `@media`.
+  `@scope` reads declarations written directly in it, at any level.
+
+* **Flattening keeps `@scope` and every opaque at-rule inside the style rule they were written in.**
+  Both were hoisted out bare, which dropped the parent selector: `.btn { @apply px-4 }` became a top-level `@apply px-4;`.
+  Flattened output can therefore hold an at-rule inside a style rule. It never holds a style rule inside one.
+
 * **`Optimizations.all()` and a bare `-O` no longer include `dropZeroUnits` and `compactNumbers`.**
   `dropZeroUnits` turned `flex: 1 0px` into `flex: 1 0`, which sets a different property.
   `compactNumbers` turned `unicode-range: U+0025-00FF` into `U25-0FF`.

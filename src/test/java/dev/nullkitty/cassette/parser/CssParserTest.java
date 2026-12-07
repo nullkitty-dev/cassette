@@ -339,6 +339,27 @@ class CssParserTest {
         }
 
         @Test
+        void readsStartingStyleAsAGroupRule() {
+            ParseResult result = CssParser.parse("@starting-style { .a { opacity: 0 } }");
+
+            assertThat(result.ast().children()).singleElement()
+                                               .isInstanceOfSatisfying(ConditionalGroupRule.class,
+                                                                       group -> assertThat(group.body()).singleElement()
+                                                                                                        .isInstanceOf(StyleRule.class));
+        }
+
+        @Test
+        void readsDeclarationsAndRulesDirectlyInScope() {
+            ParseResult result = CssParser.parse("@scope (.card) to (.slot) { color: red; .t { top: 0 } }");
+
+            assertThat(result.diagnostics()).isEmpty();
+            assertThat(result.ast().children()).singleElement()
+                                               .isInstanceOfSatisfying(ConditionalGroupRule.class,
+                                                                       group -> assertThat(group.body()).hasExactlyElementsOfTypes(Declaration.class,
+                                                                                                                                  StyleRule.class));
+        }
+
+        @Test
         void boundsNestedStyleRules() {
             // Rule nesting recurses through a different path than brackets do, so the bound
             // on one says nothing about the other.

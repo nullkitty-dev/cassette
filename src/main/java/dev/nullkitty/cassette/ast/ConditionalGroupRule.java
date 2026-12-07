@@ -7,15 +7,20 @@ import dev.nullkitty.cassette.text.Ascii;
 
 /**
  * An at-rule whose block holds rules rather than opaque tokens: {@code @media},
- * {@code @supports}, {@code @container}, {@code @layer}.
+ * {@code @supports}, {@code @container}, {@code @layer}, {@code @starting-style} and
+ * {@code @scope}.
  *
  * <p>The prelude stays opaque, since a media query or a {@code @supports} condition is a grammar
- * this parser does not evaluate. The block is parsed structurally, because CSS Nesting Level 1 lets
- * these contain nested style rules and flattening has to walk into them.
+ * this parser does not evaluate. The block is parsed structurally, because these contain nested
+ * style rules and flattening has to walk into them.
  *
  * <p>{@code body} is a {@code List<Node>} rather than a {@code List<Rule>} for two reasons.
- * Comments are real nodes and have to live somewhere, and a conditional group rule nested inside a
- * style rule may contain bare {@link Declaration}s that apply to the parent's selector.
+ * Comments are real nodes and have to live somewhere, and a group rule nested inside a style rule
+ * may contain bare {@link Declaration}s that apply to the parent's selector.
+ *
+ * <p>{@code @scope} differs from the other five in two ways. Its block may hold declarations at
+ * any level, which style the scope root, so it is always read as a style block. And nested in a
+ * style rule its prelude is relative to that rule, so it cannot be hoisted out of it.
  *
  * @param name       the at-keyword without its {@code @}, with ASCII case preserved
  * @param prelude    the media query, support condition, container query or layer name, unparsed
@@ -39,7 +44,9 @@ public record ConditionalGroupRule(String name, //
     private static final Set<String> NAMES = Set.of("media", //
                                                     "supports",
                                                     "container",
-                                                    "layer");
+                                                    "layer",
+                                                    "starting-style",
+                                                    "scope");
 
     /**
      * Copies the lists so the record is genuinely immutable.

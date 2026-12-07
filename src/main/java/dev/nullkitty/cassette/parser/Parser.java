@@ -191,7 +191,11 @@ final class Parser extends TokenCursor {
 
         advance();
 
-        List<Node> body = nested ? consumeStyleBlock() : consumeRules(false, true);
+        // @scope takes declarations at any level: written directly in it they style the
+        // scope root, so its block is a style block even at the top of a stylesheet.
+        boolean styleBlock = nested || Ascii.equalsIgnoreCase(name, "scope");
+
+        List<Node> body = styleBlock ? consumeStyleBlock() : consumeRules(false, true);
 
         expectCloseCurly(brace, "'@" + name + "'");
 
