@@ -490,14 +490,14 @@ The lookup repeats until the type settles, with a visited set so two transforms 
 
 ### What the Optimizations Are Worth
 
-`-O` is not a size feature, and that is the finding.
-It costs 11-13% of a parse in time and 6-8% in allocation when enabled, and buys 0.2% of bytes raw and nothing compressed.
+The four value transforms are not a size feature, and that is the finding.
+Together they cost 11-13% of a parse in time and 6-8% in allocation, and buy 0.2% of bytes raw and nothing compressed.
 On Bootstrap the gzipped output is a few bytes larger, because shortening a color removes a repetition deflate was exploiting.
 The cost argument for removing the transforms does not apply, though, since they are off by default.
 
 The win is concentrated in one transform:
 
-|                   | share of the `-O` size win                 |
+|                   | share of the four transforms' size win     |
 |-------------------|--------------------------------------------|
 | `compact-numbers` | **100%** on Bootstrap, **79%** on Tailwind |
 | `drop-zero-units` | 0% on Bootstrap, **21%** on Tailwind       |
@@ -508,14 +508,23 @@ All four work against input that needs them: `#FFFFFF` -> `#fff`, `#aabbcc` -> `
 Real dist CSS already uses short hex and lowercase names, so two of the four are insurance against hand-written input rather than size wins.
 Two of the six transforms are not size plays at all: `drop-charset` and `drop-source-map-url` exist for stale input metadata, and `lowercase-names` is really normalization, since making `@MEDIA` and `@media` comparable is worth something to a tool at zero bytes.
 
-cassette's minified Bootstrap is within **0.15%** of the `bootstrap.min.css` Bootstrap itself ships, 232,538 B with `-O` against their 232,803, and 173 B smaller gzipped.
+cassette's minified Bootstrap is within **0.15%** of the `bootstrap.min.css` Bootstrap itself ships, 232,538 B with all four transforms against their 232,803, and 173 B smaller gzipped.
 That parity is the number to quote; an absolute 80-83% reduction mostly describes how much whitespace the input had.
 
-Two transforms are named-only and not in `all()`.
+Four transforms are named-only and not in `all()`, for two different reasons.
+
+`dropZeroUnits` and `compactNumbers` rewrite a number without knowing what the number means.
+[Value semantics are a non-goal](#goal--non-goals), and both transforms need them.
+`flex: 1 0px` sets `flex-basis` and `flex: 1 0` sets `flex-shrink`, so dropping the unit changes the layout.
+`unicode-range: U+0025-00FF` tokenizes as an identifier and two signed numbers, so compacting them writes `U25-0FF`, which is no range.
+Both were in `all()` until those two cases were run.
+They stay available by name for a caller who knows the input has neither.
+`all()` is now `lowercaseNames` and `shortenColors`, the two that are safe without a property.
+
 `dropCharset` and `dropSourceMappingUrl` remove an assertion the input made about itself, and whether that assertion has gone false depends on what the caller does with the output.
 `dropCharset` is the sharp case: `serialize` returns a `String` and the caller decides the bytes, so `@charset "shift_jis"` is true for a caller writing Shift_JIS and a trap for one writing UTF-8.
 Enabling it is the caller supplying that assertion, which `all()` cannot do on anyone's behalf.
-So `all()` is documented as every optimization that rewrites a value.
+So `all()` is documented as every optimization that is safe without knowing which property a value belongs to.
 
 Shorthand merging is not implemented.
 Folding `margin-top` and its three siblings into one `margin` needs a property database and a cascade-aware view of a rule that this library does not have, and getting it subtly wrong changes what a stylesheet means.

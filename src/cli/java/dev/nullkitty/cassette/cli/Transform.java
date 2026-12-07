@@ -25,9 +25,10 @@ import dev.nullkitty.cassette.serializer.Optimizer;
  * rather than of a sort somebody has to remember.
  *
  * <p>Not every transform here is in {@code all()}, and the {@link #inAll} flag is what says so. The
- * two dropping transforms remove an assertion the input made about itself, and whether that
- * assertion has gone false depends on what is done with the output, so the library keeps them out of
- * {@code all()} and a bare {@code -O} must not quietly turn them on. They are reachable only by
+ * two number transforms change or break a value in a context the library does not model. The two
+ * dropping transforms remove an assertion the input made about itself, and whether that assertion
+ * has gone false depends on what is done with the output. The library keeps all four out of
+ * {@code all()}, and a bare {@code -O} must not quietly turn them on. They are reachable only by
  * name, as {@code -O=drop-charset}.
  *
  * <p>Both halves of the agreement with the library are pinned by tests: the {@code all()}
@@ -50,12 +51,12 @@ enum Transform {
     /**
      * {@link Optimizations#dropZeroUnits()}.
      */
-    DROP_ZERO_UNITS(Optimizations::dropZeroUnits, true),
+    DROP_ZERO_UNITS(Optimizations::dropZeroUnits, false),
 
     /**
      * {@link Optimizations#compactNumbers()}.
      */
-    COMPACT_NUMBERS(Optimizations::compactNumbers, true),
+    COMPACT_NUMBERS(Optimizations::compactNumbers, false),
 
     /**
      * {@link Optimizations#dropCharset()}: outside {@code all()}, see the class comment.

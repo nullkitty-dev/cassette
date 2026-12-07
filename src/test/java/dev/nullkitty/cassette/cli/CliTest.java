@@ -300,9 +300,16 @@ class CliTest {
                        "minify",
                        file(css).toString()).out()).isEqualTo("@MEDIA print{a{color:#AABBCC;margin:0px;opacity:0.50}}");
 
+        // A bare -O leaves the two number transforms out; they are named or not run.
         assertThat(run("",
                        "minify",
                        "-O",
+                       file(css).toString()).out()).isEqualTo("@media print{a{color:#abc;margin:0px;opacity:0.50}}");
+
+        assertThat(run("",
+                       "minify",
+                       "-O",
+                       "-O=drop-zero-units,compact-numbers",
                        file(css).toString()).out()).isEqualTo("@media print{a{color:#abc;margin:0;opacity:.5}}");
 
         assertThat(run("",

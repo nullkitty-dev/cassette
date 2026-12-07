@@ -11,6 +11,7 @@ import dev.nullkitty.cassette.parser.CssParser;
 import dev.nullkitty.cassette.serializer.CssSerializer;
 import dev.nullkitty.cassette.serializer.Formatting;
 import dev.nullkitty.cassette.serializer.NestingMode;
+import dev.nullkitty.cassette.serializer.NodeTransform;
 import dev.nullkitty.cassette.serializer.Optimizations;
 import dev.nullkitty.cassette.serializer.Optimizer;
 import dev.nullkitty.cassette.serializer.SerializeResult;
@@ -27,6 +28,16 @@ import net.jqwik.api.Property;
  * byte-identity constraint rather than a fixture.
  */
 class SourceMapPropertiesTest {
+
+    /**
+     * Every value transform, the two that {@code Optimizations.all()} leaves out included.
+     *
+     * <p>Named one by one so the property keeps covering the number transforms.
+     */
+    private static final List<NodeTransform<?>> VALUE_TRANSFORMS = List.of(Optimizations.lowercaseNames(),
+                                                                           Optimizations.shortenColors(),
+                                                                           Optimizations.dropZeroUnits(),
+                                                                           Optimizations.compactNumbers());
 
     private static final SerializerOptions PRETTY = SerializerOptions.DEFAULTS;
 
@@ -61,7 +72,7 @@ class SourceMapPropertiesTest {
     @Property
     void mapsOnWritesTheSameCssAsMapsOffAfterOptimizing(@ForAll(
         supplier = CssLikeArbitraries.Text.class) String input) {
-        Stylesheet ast = Optimizer.optimize(CssParser.parse(input).ast(), Optimizations.all());
+        Stylesheet ast = Optimizer.optimize(CssParser.parse(input).ast(), VALUE_TRANSFORMS);
         SourceResolver sources = SourceResolver.of("in.css", input);
 
         for (SerializerOptions options : ALL) {

@@ -71,12 +71,15 @@ final class Help {
                                                                                    three above
                                          -O, --optimize[=<list>]                   default: none
                                                                                    all | none | lowercase-names,
-                                                                                   shorten-colors, drop-zero-units,
-                                                                                   compact-numbers
+                                                                                   shorten-colors
                                                                                    'all' and a bare -O mean those
-                                                                                   four; the two below rewrite what
-                                                                                   the input claims about itself and
-                                                                                   must be named explicitly:
+                                                                                   two; the rest must be named.
+                                                                                   These rewrite a number without
+                                                                                   knowing its property, and can
+                                                                                   change 'flex' or 'unicode-range':
+                                                                                   drop-zero-units, compact-numbers
+                                                                                   These rewrite what the input
+                                                                                   claims about itself:
                                                                                    drop-charset,
                                                                                    drop-source-map-url
                                                                                    -O repeats to compose, as

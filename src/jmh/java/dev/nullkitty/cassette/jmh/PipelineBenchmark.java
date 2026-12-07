@@ -1,5 +1,6 @@
 package dev.nullkitty.cassette.jmh;
 
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import org.openjdk.jmh.annotations.Benchmark;
@@ -18,6 +19,7 @@ import dev.nullkitty.cassette.parser.CssParser;
 import dev.nullkitty.cassette.serializer.CssSerializer;
 import dev.nullkitty.cassette.serializer.Formatting;
 import dev.nullkitty.cassette.serializer.NestingMode;
+import dev.nullkitty.cassette.serializer.NodeTransform;
 import dev.nullkitty.cassette.serializer.Optimizations;
 import dev.nullkitty.cassette.serializer.Optimizer;
 import dev.nullkitty.cassette.serializer.SerializerOptions;
@@ -34,6 +36,16 @@ import dev.nullkitty.cassette.serializer.SerializerOptions;
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 @Fork(2)
 public class PipelineBenchmark {
+
+    /**
+     * Every value transform, the two that {@code Optimizations.all()} leaves out included.
+     *
+     * <p>Named one by one so the figure stays comparable with the recorded baseline.
+     */
+    private static final List<NodeTransform<?>> VALUE_TRANSFORMS = List.of(Optimizations.lowercaseNames(),
+                                                                           Optimizations.shortenColors(),
+                                                                           Optimizations.dropZeroUnits(),
+                                                                           Optimizations.compactNumbers());
 
     private static final SerializerOptions MINIFIED =
         SerializerOptions.builder().nesting(NestingMode.FLATTEN).formatting(Formatting.MINIFIED).build();
@@ -63,6 +75,6 @@ public class PipelineBenchmark {
     @Benchmark
     public void parseOptimizeAndSerialize(Blackhole blackhole) {
         Stylesheet ast = CssParser.parse(this.bytes).ast();
-        blackhole.consume(CssSerializer.serialize(Optimizer.optimize(ast, Optimizations.all()), MINIFIED));
+        blackhole.consume(CssSerializer.serialize(Optimizer.optimize(ast, VALUE_TRANSFORMS), MINIFIED));
     }
 }

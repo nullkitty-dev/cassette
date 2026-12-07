@@ -322,7 +322,7 @@ cassette format style.css                            # re-print, preserving what
 cassette minify --in-place style.css                 # whitespace and comments, nothing else
 cassette check src/*.css                             # diagnostics only, exit 1 on error
 
-cassette minify -O style.css                         # ...and every optimization as well
+cassette minify -O style.css                         # ...and the optimizations safe for any input
 cassette format -O=shorten-colors style.css          # or just the ones you name
 
 cassette minify --bundle -o app.css src/*.css        # one stylesheet, @import inlined
@@ -394,12 +394,12 @@ Below roughly 1.3 MB nothing crosses the threshold, and bundling many ordinary f
 |------------------------|----------:|----------:|--------:|----------:|
 | Bootstrap 5.3.3 source |   281,046 |       n/a |  33,478 |       n/a |
 | `cassette minify`      |   233,162 |     83.0% |  30,933 |     92.4% |
-| `cassette minify -O`   |   232,538 | **82.7%** |  30,939 |     92.4% |
+| ...with all four `-O`  |   232,538 | **82.7%** |  30,939 |     92.4% |
 | Tailwind 2.2.19 source | 3,642,321 |       n/a | 314,723 |       n/a |
 | `cassette minify`      | 2,926,085 |     80.3% | 296,941 |     94.3% |
-| `cassette minify -O`   | 2,921,461 | **80.2%** | 296,965 |     94.4% |
+| ...with all four `-O`  | 2,921,461 | **80.2%** | 296,965 |     94.4% |
 
-**For scale, Bootstrap's own shipped `bootstrap.min.css` is 232,803 B**, so `minify` lands 0.15% above it, `minify -O` 0.11% below, and gzipped at `-9` cassette's is 173 B smaller.
+**For scale, Bootstrap's own shipped `bootstrap.min.css` is 232,803 B**, so `minify` lands 0.15% above it, `minify` with all four value transforms 0.11% below, and gzipped at `-9` cassette's is 173 B smaller.
 That parity with a mature minifier is the useful comparison; the absolute percentage mostly describes how much whitespace the source had.
 
 Three things the table is deliberately honest about.
@@ -407,7 +407,7 @@ Three things the table is deliberately honest about.
 **The gzipped column is the one that matters, and it is much less impressive**: 92-94% against 80-83% raw.
 Almost everything whitespace removal takes out is redundancy deflate would have found anyway, so the raw figure alone overstates a real transfer saving by roughly three times.
 
-**`-O` is worth almost nothing**, 0.2% raw on Bootstrap and 0.16% on Tailwind, and gzipped it is neutral to _very slightly negative_, because shortening a color removes a repetition deflate was exploiting.
+**The four value transforms are worth almost nothing**, 0.2% raw on Bootstrap and 0.16% on Tailwind, and gzipped it is neutral to _very slightly negative_, because shortening a color removes a repetition deflate was exploiting.
 Each transform is opt-in because it changes what a stylesheet says; they do not pay for themselves in bytes either.
 
 **What cassette does not remove is the rest of the gap.**

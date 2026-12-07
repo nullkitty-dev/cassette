@@ -19,6 +19,35 @@ import dev.nullkitty.cassette.parser.CssParser;
  */
 class OptimizerTest {
 
+    /**
+     * What {@link Optimizations#all()} may contain: only transforms that are safe without
+     * knowing which property a value belongs to.
+     */
+    @Nested
+    class All {
+
+        @Test
+        void keepsTheUnitThatMakesAZeroAFlexBasis() {
+            // 'flex: 1 0px' sets flex-basis. 'flex: 1 0' sets flex-shrink instead.
+            assertThat(withAll("a{flex:1 0px}")).isEqualTo("a{flex:1 0px}");
+        }
+
+        @Test
+        void keepsAUnicodeRangeIntact() {
+            // 'U+0025-00FF' tokenizes as an identifier and two signed numbers.
+            assertThat(withAll("@font-face{unicode-range:U+0025-00FF}")).isEqualTo("@font-face{unicode-range:U+0025-00FF}");
+        }
+
+        @Test
+        void stillShortensColorsAndLowercasesNames() {
+            assertThat(withAll("a{COLOR:#AABBCC}")).isEqualTo("a{color:#abc}");
+        }
+
+        private static String withAll(String css) {
+            return CssSerializer.serialize(Optimizer.optimize(parse(css), Optimizations.all()), minifying());
+        }
+    }
+
     @Nested
     class Transforms {
 
@@ -192,7 +221,7 @@ class OptimizerTest {
 
         @Test
         void sharesTheSubtreesItDidNotChange() {
-            Stylesheet ast = parse("a{color:red}b{margin:0px}");
+            Stylesheet ast = parse("a{color:red}b{color:#ffffff}");
             Stylesheet optimized = Optimizer.optimize(ast, Optimizations.all());
 
             assertThat(optimized).isNotSameAs(ast);
@@ -234,8 +263,16 @@ class OptimizerTest {
 
     // -----------------------------------------------------------------------
 
+    /**
+     * Runs every value transform, the two that {@link Optimizations#all()} leaves out included.
+     */
     private static String optimized(String css) {
-        Stylesheet ast = Optimizer.optimize(parse(css), Optimizations.all());
+        List<NodeTransform<?>> transforms = List.of(Optimizations.lowercaseNames(),
+                                                    Optimizations.shortenColors(),
+                                                    Optimizations.dropZeroUnits(),
+                                                    Optimizations.compactNumbers());
+
+        Stylesheet ast = Optimizer.optimize(parse(css), transforms);
         return CssSerializer.serialize(ast, minifying());
     }
 

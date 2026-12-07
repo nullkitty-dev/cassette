@@ -33,8 +33,8 @@ import dev.nullkitty.cassette.text.Ascii;
  * }</pre>
  *
  * <p>None of these is a size feature, which is measured. Over the two real dist builds in the
- * benchmark corpus, {@code all()} costs 11–13% of a parse and buys 0.2% of bytes raw and nothing
- * compressed; on Bootstrap the gzipped output is a few bytes larger, because shortening a colour
+ * benchmark corpus, the four value transforms together cost 11–13% of a parse and buy 0.2% of
+ * bytes raw and nothing compressed; on Bootstrap the gzipped output is a few bytes larger, because shortening a colour
  * removes a repetition deflate was exploiting. They are worth running for the rewriting, not for
  * the bytes. {@code ./gradlew minifyRate} prints the table.
  *
@@ -90,19 +90,24 @@ public final class Optimizations {
                                                                "dvh");
 
     /**
-     * Every optimization that rewrites a value, in the order they are cheapest to reason about.
+     * Every optimization that is safe without knowing which property a value belongs to.
      *
-     * <p>{@link #dropCharset()} and {@link #dropSourceMappingUrl()} are absent. Everything in this
-     * list rewrites a value and leaves the stylesheet computing exactly what it computed before, so
-     * it is safe for a caller who has not thought about it. The two dropping transforms remove an
-     * <em>assertion the input made about itself</em>, and whether that assertion has become false
-     * depends on what the caller does with the output. This list cannot answer that on anyone's
-     * behalf, so each has to be asked for by name.
+     * <p>Everything in this list leaves the stylesheet computing exactly what it computed
+     * before, so it is safe for a caller who has not thought about it. Four transforms are
+     * absent, for two different reasons, and each has to be asked for by name.
+     *
+     * <p>{@link #dropZeroUnits()} and {@link #compactNumbers()} rewrite a number without
+     * knowing what the number means. Each changes or breaks a value in a context this library
+     * does not model, and the javadoc of each names the cases.
+     *
+     * <p>{@link #dropCharset()} and {@link #dropSourceMappingUrl()} remove an <em>assertion the
+     * input made about itself</em>. Whether that assertion has become false depends on what the
+     * caller does with the output, and this list cannot answer that on anyone's behalf.
      *
      * @return the transforms, ready for {@link Optimizer#optimize}
      */
     public static List<NodeTransform<?>> all() {
-        return List.of(lowercaseNames(), shortenColors(), dropZeroUnits(), compactNumbers());
+        return List.of(lowercaseNames(), shortenColors());
     }
 
     /**
@@ -214,6 +219,12 @@ public final class Optimizations {
      * <p>Numbers written with an exponent are left alone. {@code 1e2} is already short, and
      * whether {@code 100} is shorter depends on the exponent.
      *
+     * <p>Not in {@link #all()}, because it is wrong for {@code unicode-range}. The value
+     * {@code U+0025-00FF} tokenizes as an identifier and two signed numbers, and this rewrites it
+     * to {@code U25-0FF}, which is no longer a range. It runs on every number token outside a
+     * custom property, the blocks of {@code @font-face} and {@code @keyframes} included, and
+     * cannot tell a number that is one from a number that is part of another notation.
+     *
      * @return the transform
      */
     public static NodeTransform<ComponentValue> compactNumbers() {
@@ -266,6 +277,11 @@ public final class Optimizations {
      * <p>Only at the top level of a declaration's value, never inside a function. In
      * {@code calc()} a unitless zero is a different type from {@code 0px}, and
      * {@code calc(0 + 5%)} does not parse where {@code calc(0px + 5%)} does.
+     *
+     * <p>Not in {@link #all()}, because it changes what the {@code flex} shorthand means.
+     * {@code flex: 1 0px} sets {@code flex-basis} and {@code flex: 1 0} sets {@code flex-shrink};
+     * {@code flex: 0px} keeps {@code flex-grow} at 1 and {@code flex: 0} sets it to 0. Telling
+     * those apart needs the property's grammar, which this library does not have.
      *
      * @return the transform
      */

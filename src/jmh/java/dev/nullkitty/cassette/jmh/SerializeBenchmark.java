@@ -1,5 +1,6 @@
 package dev.nullkitty.cassette.jmh;
 
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import org.openjdk.jmh.annotations.Benchmark;
@@ -19,6 +20,7 @@ import dev.nullkitty.cassette.serializer.CssSerializer;
 import dev.nullkitty.cassette.serializer.Formatting;
 import dev.nullkitty.cassette.serializer.IdentifierEncoding;
 import dev.nullkitty.cassette.serializer.NestingMode;
+import dev.nullkitty.cassette.serializer.NodeTransform;
 import dev.nullkitty.cassette.serializer.Optimizations;
 import dev.nullkitty.cassette.serializer.Optimizer;
 import dev.nullkitty.cassette.serializer.SerializerOptions;
@@ -45,6 +47,16 @@ import dev.nullkitty.cassette.serializer.SerializerOptions;
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 @Fork(2)
 public class SerializeBenchmark {
+
+    /**
+     * Every value transform, the two that {@code Optimizations.all()} leaves out included.
+     *
+     * <p>Named one by one so the figure stays comparable with the recorded baseline.
+     */
+    private static final List<NodeTransform<?>> VALUE_TRANSFORMS = List.of(Optimizations.lowercaseNames(),
+                                                                           Optimizations.shortenColors(),
+                                                                           Optimizations.dropZeroUnits(),
+                                                                           Optimizations.compactNumbers());
 
     private static final SerializerOptions PRETTY = SerializerOptions.DEFAULTS;
 
@@ -100,7 +112,7 @@ public class SerializeBenchmark {
      */
     @Benchmark
     public void optimize(Blackhole blackhole) {
-        blackhole.consume(Optimizer.optimize(this.ast, Optimizations.all()));
+        blackhole.consume(Optimizer.optimize(this.ast, VALUE_TRANSFORMS));
     }
 
     /**

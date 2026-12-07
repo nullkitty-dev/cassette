@@ -11,6 +11,13 @@
 
 * **Deep bracket nesting inside a selector no longer needs memory quadratic in the depth.**
 
+### Changed
+
+* **`Optimizations.all()` and a bare `-O` no longer include `dropZeroUnits` and `compactNumbers`.**
+  `dropZeroUnits` turned `flex: 1 0px` into `flex: 1 0`, which sets a different property.
+  `compactNumbers` turned `unicode-range: U+0025-00FF` into `U25-0FF`.
+  Both stay available by name, as `-O=drop-zero-units,compact-numbers`.
+
 ## [1.0.0] - 2026-08-30
 
 First public release.

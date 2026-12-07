@@ -426,11 +426,14 @@ Serialization                                     format, minify
       --identifiers literal|ascii                 default: literal
       --legacy                                    legacy-safe defaults for the three above
   -O, --optimize[=<list>]                         default: none
-                                                  all | none | lowercase-names, shorten-colors,
+                                                  all | none | lowercase-names, shorten-colors
+                                                  'all' and a bare -O mean those two; the rest
+                                                  must be named. These rewrite a number without
+                                                  knowing its property, and can change 'flex'
+                                                  or 'unicode-range':
                                                   drop-zero-units, compact-numbers
-                                                  'all' and a bare -O mean those four; the two
-                                                  below rewrite what the input claims about
-                                                  itself and must be named explicitly:
+                                                  These rewrite what the input claims about
+                                                  itself:
                                                   drop-charset, drop-source-map-url
                                                   -O repeats to compose, as -O -O=drop-charset
 
@@ -465,10 +468,11 @@ Diagnostics
 `-O` names map to `Optimizations` methods one-for-one, kebab-cased.
 
 `all` is not every name, and that is the library's decision showing through.
-`Optimizations.all()` is every optimization that _rewrites a value_.
+`Optimizations.all()` is every optimization that is safe _without knowing which property a value belongs to_.
+`dropZeroUnits` and `compactNumbers` are not: the first changes what `flex: 1 0px` means and the second breaks `unicode-range`, as [ARCHITECTURE.md](ARCHITECTURE.md#what-the-optimizations-are-worth) records.
 `dropCharset` and `dropSourceMappingUrl` remove an assertion the input made about itself, and whether that assertion has gone false depends on what is done with the output, a question no "optimize everything" list can answer for a caller.
 `dropCharset` is the sharp case: the library returns a `String` and cannot know what encoding it is written in, so the CLI, which _does_ know it always writes UTF-8, is the one that can honestly warn, and the user is the one who opts in.
-So a bare `-O` means what it always meant, `Transform` carries an `inAll` flag, and the two are reachable only by name.
+So a bare `-O` means `lowercase-names` and `shorten-colors`, `Transform` carries an `inAll` flag, and the other four are reachable only by name.
 They compose by repetition, `-O -O=drop-charset`, because `all` is a whole-value keyword and admitting it into a list would raise the precedence question `none` is kept out of.
 
 **Both stale-metadata warnings name the flag that silences them**, which is the point of building the transforms at all.

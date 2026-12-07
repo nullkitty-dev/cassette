@@ -52,7 +52,12 @@ public final class MinifyRate {
         steps.put("  + drop-zero-units", List.of(Optimizations.dropZeroUnits()));
         steps.put("  + compact-numbers", List.of(Optimizations.compactNumbers()));
         steps.put("  + drop-charset", List.of(Optimizations.dropCharset()));
-        steps.put("minify -O (all of the above)", Optimizations.all());
+        steps.put("minify with the four value transforms",
+                  List.of(Optimizations.lowercaseNames(),
+                          Optimizations.shortenColors(),
+                          Optimizations.dropZeroUnits(),
+                          Optimizations.compactNumbers()));
+        steps.put("minify -O (the first two)", Optimizations.all());
 
         for (Corpus corpus : Corpus.values()) {
             if (!corpus.isAvailable()) {

@@ -40,7 +40,14 @@ public class FuzzOpt {
     }
 
     static String optimize(String css) throws Exception {
-        Stylesheet ast = (Stylesheet) optimizer.invoke(null, CssParser.parse(css).ast(), Optimizations.all());
+        // Named one by one: all() leaves the two number transforms out, and both builds
+        // under comparison have to run the same four.
+        List<Object> transforms = List.of(Optimizations.lowercaseNames(),
+                                          Optimizations.shortenColors(),
+                                          Optimizations.dropZeroUnits(),
+                                          Optimizations.compactNumbers());
+
+        Stylesheet ast = (Stylesheet) optimizer.invoke(null, CssParser.parse(css).ast(), transforms);
         return CssSerializer.serialize(ast, OPTIONS);
     }
 

@@ -271,10 +271,10 @@ final class Arguments {
      */
     private static List<Transform> transforms(String attached) throws UsageException {
         if (attached == null || attached.equals("all")) {
-            // Bare -O and -O=all both mean Optimizations.all(), not every constant. The two
-            // dropping transforms are outside all() in the library because each removes an
-            // assertion whose falsity depends on what is done with the output, and they must
-            // not arrive here by implication either. -O=drop-charset asks for one by name.
+            // Bare -O and -O=all both mean Optimizations.all(), not every constant. The
+            // library keeps four transforms outside all(): two rewrite a number without
+            // knowing its property, two remove an assertion the input made about itself.
+            // None may arrive here by implication. -O=drop-charset asks for one by name.
             return Transform.inAll();
         }
 

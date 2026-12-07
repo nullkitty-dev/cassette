@@ -285,7 +285,8 @@ The two are the same _diagnosis_, input metadata invalidated by rewriting, and n
 Dropping a `sourceMappingURL` is unconditionally correct: the map it names was made against the input and every offset moved.
 Dropping an `@charset` is correct only if the output is not what the rule claims, and **the library cannot know that**: `serialize` returns a `String` and whoever encodes it decides the bytes, so `@charset "shift_jis"` is true for a caller writing Shift_JIS and a trap for one writing UTF-8.
 Enabling it is the caller supplying that assertion, which is exactly what `all()` cannot do on anyone's behalf.
-So `all()` is documented as _every optimization that rewrites a value_, both transforms are named-only, and a bare `-O` means what it always meant.
+So both transforms are named-only, and a bare `-O` never drops either.
+`all()` is documented as _every optimization that is safe without knowing which property a value belongs to_, and [ARCHITECTURE.md](ARCHITECTURE.md#what-the-optimizations-are-worth) has the two number transforms it leaves out as well.
 
 ### Chaining an input map is out of scope, and attaches at one line
 

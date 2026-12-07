@@ -14,6 +14,7 @@ import dev.nullkitty.cassette.serializer.CssSerializer;
 import dev.nullkitty.cassette.serializer.Formatting;
 import dev.nullkitty.cassette.serializer.NestingExpansion;
 import dev.nullkitty.cassette.serializer.NestingMode;
+import dev.nullkitty.cassette.serializer.NodeTransform;
 import dev.nullkitty.cassette.serializer.Optimizations;
 import dev.nullkitty.cassette.serializer.Optimizer;
 import dev.nullkitty.cassette.serializer.SerializerOptions;
@@ -31,6 +32,16 @@ import net.jqwik.api.Property;
  * different every time it is fed back in has no defensible meaning.
  */
 class SerializerPropertiesTest {
+
+    /**
+     * Every value transform, the two that {@code Optimizations.all()} leaves out included.
+     *
+     * <p>Named one by one so the property keeps covering the number transforms.
+     */
+    private static final List<NodeTransform<?>> VALUE_TRANSFORMS = List.of(Optimizations.lowercaseNames(),
+                                                                           Optimizations.shortenColors(),
+                                                                           Optimizations.dropZeroUnits(),
+                                                                           Optimizations.compactNumbers());
 
     private static final SerializerOptions PRETTY = SerializerOptions.DEFAULTS;
 
@@ -101,7 +112,7 @@ class SerializerPropertiesTest {
     }
 
     private static String optimize(String css) {
-        Stylesheet ast = Optimizer.optimize(CssParser.parse(css).ast(), Optimizations.all());
+        Stylesheet ast = Optimizer.optimize(CssParser.parse(css).ast(), VALUE_TRANSFORMS);
         return CssSerializer.serialize(ast,
                                        SerializerOptions.builder().nesting(NestingMode.FLATTEN)
                                                         .nestingExpansion(NestingExpansion.IS_WRAP)
