@@ -124,8 +124,17 @@ final class SelectorParser extends TokenCursor {
     }
 
     private SelectorList parseSelectorList() {
+        // A functional pseudo-class parses its argument through here again, one level down.
+        if (descend(this.at) == false) {
+            return null;
+        }
+
         int mark = this.stack.mark();
-        return unwindIfNull(mark, parseSelectorListFrom(mark));
+        SelectorList selectors = unwindIfNull(mark, parseSelectorListFrom(mark));
+
+        ascend();
+
+        return selectors;
     }
 
     private SelectorList parseSelectorListFrom(int mark) {

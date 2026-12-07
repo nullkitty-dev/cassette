@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import dev.nullkitty.cassette.ast.WhitespaceToken;
+import dev.nullkitty.cassette.lexer.TokenType;
 
 /**
  * The scratch space both parsers build their child lists in, so that a finished list costs one
@@ -42,6 +43,82 @@ final class NodeStack {
     private Object[] items = new Object[INITIAL_CAPACITY];
 
     private int top;
+
+    /**
+     * How many constructs are open along the current path, across every cursor in the parse.
+     *
+     * <p>It lives here because this is the one object every cursor of a parse shares. A rule,
+     * a bracket and a functional pseudo-class each recurse through a different cursor, and a
+     * count per cursor would bound each of them alone while their sum overflowed the stack.
+     */
+    private int depth;
+
+    private boolean depthReported;
+
+    /**
+     * Closers a bracket scan is waiting for, innermost last; see {@link TokenCursor#nextDepth}.
+     */
+    private TokenType[] closers = new TokenType[16];
+
+    /**
+     * Records the closer a bracket scan expects at {@code depth}.
+     */
+    void expectCloser(int depth, //
+                      TokenType closer) {
+        if (depth == this.closers.length) {
+            this.closers = Arrays.copyOf(this.closers, depth * 2);
+        }
+
+        this.closers[depth] = closer;
+    }
+
+    /**
+     * The closer recorded for {@code depth} by the scan in progress.
+     */
+    TokenType expectedCloser(int depth) {
+        return this.closers[depth];
+    }
+
+    /**
+     * Opens one more level of nesting, unless {@code limit} levels are open already.
+     *
+     * @param limit the deepest nesting allowed
+     * @return whether the level was opened; a caller that got {@code false} must not call
+     *         {@link #ascend()}
+     */
+    boolean descend(int limit) {
+        if (this.depth == limit) {
+            return false;
+        }
+
+        this.depth++;
+
+        return true;
+    }
+
+    /**
+     * Closes the level the matching {@link #descend} opened.
+     */
+    void ascend() {
+        this.depth--;
+    }
+
+    /**
+     * Whether the depth bound still has to be reported, which is true exactly once per parse.
+     *
+     * <p>Once the bound is hit, every remaining opener in a run of them hits it again, so
+     * input that is nothing but brackets would otherwise report thousands of times. The
+     * first report is the only informative one.
+     */
+    boolean claimDepthReport() {
+        if (this.depthReported) {
+            return false;
+        }
+
+        this.depthReported = true;
+
+        return true;
+    }
 
     /**
      * Where the list being started here begins; pass it back to whatever ends the list.

@@ -183,11 +183,19 @@ final class Parser extends TokenCursor {
 
         int brace = this.at;
 
+        // Past the depth bound the rule keeps its name and prelude and loses its body.
+        if (descend(brace) == false) {
+            skipBlock(brace);
+            return new ConditionalGroupRule(name, prelude, List.of(), packedSpanFrom(start));
+        }
+
         advance();
 
         List<Node> body = nested ? consumeStyleBlock() : consumeRules(false, true);
 
         expectCloseCurly(brace, "'@" + name + "'");
+
+        ascend();
 
         return new ConditionalGroupRule(name, prelude, body, packedSpanFrom(start));
     }
@@ -219,6 +227,12 @@ final class Parser extends TokenCursor {
             return null;
         }
 
+        // Past the depth bound the rule is dropped whole, block included, without recursing.
+        if (descend(brace) == false) {
+            skipBlock(brace);
+            return null;
+        }
+
         // A nested rule's prelude is a relative selector list, so it may open with a
         // combinator: '> .title { }' inside another rule means '& > .title'.
         SelectorList selectors = SelectorParser.parse(this.tokens, this.diagnostics, this.stack, start, brace, nested);
@@ -230,6 +244,8 @@ final class Parser extends TokenCursor {
         List<Node> body = consumeStyleBlock();
 
         expectCloseCurly(brace, "style rule");
+
+        ascend();
 
         // An invalid selector list invalidates the rule, but only after its block has been
         // consumed; otherwise the block's contents would be reparsed as top-level rules.

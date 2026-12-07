@@ -339,6 +339,47 @@ class CssParserTest {
         }
 
         @Test
+        void boundsNestedStyleRules() {
+            // Rule nesting recurses through a different path than brackets do, so the bound
+            // on one says nothing about the other.
+            ParseResult result = CssParser.parse("a{".repeat(100_000) + "top:0");
+
+            assertThat(messages(result).stream().filter(m -> m.startsWith("nesting too deep"))).hasSize(1);
+        }
+
+        @Test
+        void boundsNestedGroupRules() {
+            ParseResult result = CssParser.parse("@media print{".repeat(100_000) + "a{top:0}");
+
+            assertThat(messages(result).stream().filter(m -> m.startsWith("nesting too deep"))).hasSize(1);
+        }
+
+        @Test
+        void boundsNestedSelectorLists() {
+            ParseResult result = CssParser.parse(":is(".repeat(100_000) + "a" + ")".repeat(100_000) + "{top:0}");
+
+            assertThat(messages(result).stream().filter(m -> m.startsWith("nesting too deep"))).hasSize(1);
+        }
+
+        @Test
+        void sharesOneDepthBoundAcrossRulesBracketsAndSelectors() {
+            // Each kind stays under the bound alone. Together they exceed it.
+            String rules = "a{".repeat(300);
+            String selector = ":is(".repeat(300) + "b" + ")".repeat(300);
+
+            ParseResult result = CssParser.parse(rules + selector + "{top:0}");
+
+            assertThat(messages(result).stream().filter(m -> m.startsWith("nesting too deep"))).hasSize(1);
+        }
+
+        @Test
+        void keepsRulesNestedBelowTheDepthBound() {
+            ParseResult result = CssParser.parse("a{".repeat(100) + "top:0" + "}".repeat(100));
+
+            assertThat(result.diagnostics()).isEmpty();
+        }
+
+        @Test
         void doesNotLetAMismatchedCloserEndABlock() {
             // A ']' with no '[' closes nothing; it is a preserved token, so the '}' after
             // it still belongs to this rule and '.b' is not a stray at the top level.

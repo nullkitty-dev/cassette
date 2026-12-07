@@ -293,9 +293,22 @@ A bad-string-token swallows to end of line, semicolons included.
 `font-family: "unterminated;` consumes the `;` into the bad string, so the declaration continues into the next one and merges with it.
 Also spec-correct, which is why the diagnostic says _ended by a newline_.
 
-Recursion is bounded at 512 levels.
-Past that, a block is closed where it stands and the rest consumed flat, because "never throws on malformed input" has to include `StackOverflowError`.
-Every opener in a long run hits the bound again, so the diagnostic is reported once per cursor rather than once per level.
+Recursion is bounded at 512 levels, because "never throws on malformed input" has to include `StackOverflowError`.
+The bound is one count for the whole parse.
+Brackets, nested style rules, nested group rules and nested selector lists all draw on it.
+Each recurses through a different path, and the first version bounded brackets alone: three thousand nested `a{` or `:is(` overflowed the stack.
+The count lives in `NodeStack`, the one object every cursor of a parse shares, since a count per cursor bounds each recursion and not their sum.
+
+Past the bound nothing recurses.
+A bracket is closed where it stands and the rest consumed flat.
+A style rule is dropped with its block.
+A group rule keeps its name and prelude and loses its body.
+A selector list fails, which drops a forgiving alternative or invalidates the rule.
+Every opener in a long run hits the bound again, so the diagnostic is reported once per parse rather than once per level.
+
+The bracket scans keep their expected-closer stack in `NodeStack` for the same reason.
+A scan over deeply bracketed input grows it to that depth, and a cursor is built per nested selector list.
+One stack per cursor cost the depth squared: `:is(` nested 100,000 deep exhausted a 512 MB heap.
 
 Every parse error section 4 defines for the tokenizer is reported: a bad-string-token, a bad-url-token, and a string, `url()` or comment that end of input cut short.
 

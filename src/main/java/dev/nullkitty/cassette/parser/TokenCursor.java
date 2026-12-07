@@ -1,6 +1,5 @@
 package dev.nullkitty.cassette.parser;
 
-import java.util.Arrays;
 import java.util.List;
 
 import dev.nullkitty.cassette.ast.AtKeywordToken;
@@ -48,7 +47,9 @@ import dev.nullkitty.cassette.lexer.TokenType;
 abstract class TokenCursor {
 
     /**
-     * Depth of nested blocks past which parsing stops rather than recursing further.
+     * Depth of nesting past which parsing stops rather than recursing further.
+     *
+     * <p>Blocks, functions, nested rules and nested selector lists all count toward it.
      */
     private static final int MAX_DEPTH = 512;
 
@@ -73,22 +74,6 @@ abstract class TokenCursor {
     protected int limit;
 
     protected int at;
-
-    private int depth;
-
-    /**
-     * Whether {@link #MAX_DEPTH} has already been reported by this cursor.
-     *
-     * <p>Once the bound is hit, every remaining opener in a run of them hits it again, so
-     * input that is nothing but brackets would otherwise report thousands of times. The
-     * first report is the only informative one.
-     */
-    private boolean depthReported;
-
-    /**
-     * Expected closers by nesting level, for {@link #nextDepth}; allocated on first use.
-     */
-    private TokenType[] closerStack;
 
     protected TokenCursor(TokenBuffer tokens, //
                           List<Diagnostic> diagnostics,
@@ -372,14 +357,7 @@ abstract class TokenCursor {
     private List<ComponentValue> consumeUntil(TokenType closer, int start, String what) {
         int mark = this.stack.mark();
 
-        if (++this.depth > MAX_DEPTH) {
-            this.depth--;
-
-            if (!this.depthReported) {
-                this.depthReported = true;
-                error("nesting too deep, stopped at " + MAX_DEPTH + " levels", this.tokens.span(start));
-            }
-
+        if (descend(start) == false) {
             return List.of();
         }
 
@@ -399,9 +377,37 @@ abstract class TokenCursor {
             this.stack.push(consumeComponentValue());
         }
 
-        this.depth--;
+        ascend();
 
         return this.stack.take(mark);
+    }
+
+    /**
+     * Opens one level of nesting, or reports that the parse is already {@link #MAX_DEPTH} deep.
+     *
+     * <p>Every recursion in the parse goes through here: a bracket, a nested rule and a
+     * nested selector list. A {@code StackOverflowError} is not one of the failure modes
+     * "never throws on malformed input" is allowed to have, and bounding one recursion
+     * leaves the other two to overflow.
+     *
+     * @param opener index of the token that opens the level, for the diagnostic
+     * @return whether the caller may recurse; on {@code false} it must consume its construct
+     *         without recursing and must not call {@link #ascend()}
+     */
+    protected final boolean descend(int opener) {
+        if (this.stack.descend(MAX_DEPTH)) {
+            return true;
+        }
+
+        if (this.stack.claimDepthReport()) {
+            error("nesting too deep, stopped at " + MAX_DEPTH + " levels", this.tokens.span(opener));
+        }
+
+        return false;
+    }
+
+    protected final void ascend() {
+        this.stack.ascend();
     }
 
     /**
@@ -655,8 +661,11 @@ abstract class TokenCursor {
      * every closer alike instead ends a block at the first stray one, which loses the rest of
      * it, the trap the {@code wpt-custom-property-rule-ambiguity} fixture pins down.
      *
-     * <p>The stack behind this is a field, reused across calls. Every caller is a
-     * straight-line scan, so no two uses on one cursor are ever interleaved.
+     * <p>The stack behind this belongs to the parse, not to this cursor. A scan to the end of
+     * deeply bracketed input grows it to that depth, and a cursor is built per nested
+     * selector list, so one each would cost the depth times over. Every caller is a
+     * straight-line scan that finishes before another cursor runs, so no two uses are ever
+     * interleaved.
      *
      * @param depth the depth before this token
      * @param type  the token's type
@@ -666,19 +675,12 @@ abstract class TokenCursor {
                                   TokenType type) {
         TokenType closer = closerFor(type);
         if (closer != null) {
-            if (this.closerStack == null) {
-                this.closerStack = new TokenType[16];
-            }
-            else if (depth == this.closerStack.length) {
-                this.closerStack = Arrays.copyOf(this.closerStack, depth * 2);
-            }
-
-            this.closerStack[depth] = closer;
+            this.stack.expectCloser(depth, closer);
 
             return depth + 1;
         }
 
-        return depth > 0 && type == this.closerStack[depth - 1] ? depth - 1 : depth;
+        return depth > 0 && type == this.stack.expectedCloser(depth - 1) ? depth - 1 : depth;
     }
 
     private static TokenType closerFor(TokenType type) {

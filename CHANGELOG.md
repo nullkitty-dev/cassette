@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+* **Deeply nested rules and selectors no longer overflow the stack.**
+  The 512-level bound covered brackets only.
+  About three thousand nested style rules, group rules or `:is()` lists threw `StackOverflowError`.
+  One bound now covers all of them, and the parse reports `nesting too deep` once.
+
+* **Deep bracket nesting inside a selector no longer needs memory quadratic in the depth.**
+
 ## [1.0.0] - 2026-08-30
 
 First public release.
