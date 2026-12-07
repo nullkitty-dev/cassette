@@ -395,6 +395,24 @@ One nested inside another group rule is not: `@media print { @supports (...) { }
 A top-level `&` is left alone.
 It has no parent to stand for, and rewriting it would be a guess about what the embedding document means by it.
 
+Flattening has a selector budget, because flattening multiplies.
+A rule with two selectors nested in a rule with two has four, and each further level doubles it.
+Twenty-two such levels are 400 bytes of input and were 419 MB of output; four hundred ran out of memory.
+That is a property of nesting and not of either expansion: `DUPLICATE` multiplies the list, and the `:is()` wrap repeats the parent inside every alternative.
+
+So one flattened rule may carry at most 4,096 selectors, counting those inside `:is()`.
+A rule past that is dropped with everything nested in it, and reported as an `ERROR`.
+Its ancestors that fit are still written.
+The count is a fixed constant like the parser's 512, far above what anyone writes and low enough that reaching it costs kilobytes.
+
+The check runs twice per nested rule.
+Before expanding, the product of the two list sizes is a lower bound on the result, which refuses the list without building it.
+After expanding, a walk counts the result and stops the moment it passes the budget.
+The early stop is what bounds the walk itself, since the `:is()` form shares one parent many times over and is exponential to walk in full.
+
+`Flattener.flatten` has an overload taking a `Consumer<Diagnostic>` for this, the pattern `CssSerializer.serialize` established, and the serializer passes its own sink through.
+The two-argument overload discards.
+
 ### Writing
 
 Whitespace is dropped only where the grammar cannot want it: next to a bracket that opens, before a mark that closes.

@@ -3,15 +3,21 @@ package dev.nullkitty.cassette.serializer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
+import dev.nullkitty.cassette.ast.CombinatorStep;
+import dev.nullkitty.cassette.ast.ComplexSelector;
 import dev.nullkitty.cassette.ast.ConditionalGroupRule;
 import dev.nullkitty.cassette.ast.Declaration;
 import dev.nullkitty.cassette.ast.Node;
+import dev.nullkitty.cassette.ast.PseudoClassSelector;
 import dev.nullkitty.cassette.ast.Rule;
 import dev.nullkitty.cassette.ast.SelectorList;
+import dev.nullkitty.cassette.ast.SimpleSelector;
 import dev.nullkitty.cassette.ast.SourceSpan;
 import dev.nullkitty.cassette.ast.StyleRule;
 import dev.nullkitty.cassette.ast.Stylesheet;
+import dev.nullkitty.cassette.diagnostics.Diagnostic;
 
 /**
  * Rewrites a nested stylesheet into a flat one: every style rule at the top level (or
@@ -37,6 +43,11 @@ import dev.nullkitty.cassette.ast.Stylesheet;
  * top-level {@code &} is also left alone, since it has no parent to stand for and rewriting it
  * would be a guess about what the embedding document means by it.
  *
+ * <p>Flattening multiplies selectors: a rule with two selectors nested in a rule with two has
+ * four, and thirty such levels have a billion. A rule whose flattened selector list would hold
+ * more than {@value #MAX_SELECTORS} selectors is dropped, with everything nested in it, and
+ * reported as an error.
+ *
  * <p>Tree in, tree out, like {@link Optimizer}. {@link CssSerializer} runs this itself under
  * {@link NestingMode#FLATTEN}, so a direct call is for the cases where the flattened tree is the
  * result, such as serializing one parse both ways or inspecting absolutized selectors:
@@ -58,10 +69,22 @@ import dev.nullkitty.cassette.ast.Stylesheet;
  */
 public final class Flattener {
 
+    /**
+     * The most selectors one flattened rule may carry, counting those inside {@code :is()}.
+     *
+     * <p>Far above anything written by hand or by a generator, and low enough that the rules
+     * which do reach it cost kilobytes rather than the gigabytes the next few levels would.
+     */
+    private static final int MAX_SELECTORS = 4096;
+
     private final NestingExpansion expansion;
 
-    private Flattener(NestingExpansion expansion) {
+    private final Consumer<Diagnostic> diagnostics;
+
+    private Flattener(NestingExpansion expansion, //
+                      Consumer<Diagnostic> diagnostics) {
         this.expansion = expansion;
+        this.diagnostics = diagnostics;
     }
 
     /**
@@ -70,6 +93,9 @@ public final class Flattener {
      * <p>The tree passed in is not modified; every node is immutable, and an untouched
      * subtree is shared with the result rather than copied.
      *
+     * <p>A rule dropped for exceeding the selector budget is not reported; use the overload
+     * taking a sink to hear of it.
+     *
      * @param stylesheet the parsed stylesheet, nesting and all
      * @param expansion  how {@code &} is expanded
      * @return an equivalent stylesheet with no nested rules
@@ -77,10 +103,29 @@ public final class Flattener {
      */
     public static Stylesheet flatten(Stylesheet stylesheet, //
                                      NestingExpansion expansion) {
+        return flatten(stylesheet, expansion, Diagnostic.DISCARD);
+    }
+
+    /**
+     * Flattens a whole stylesheet, reporting each rule it had to drop.
+     *
+     * <p>The only thing reported is a rule whose flattened selector list would exceed the
+     * selector budget. The result is equivalent to the input in every other case.
+     *
+     * @param stylesheet  the parsed stylesheet, nesting and all
+     * @param expansion   how {@code &} is expanded
+     * @param diagnostics where a dropped rule is reported
+     * @return a stylesheet with no nested rules
+     * @throws NullPointerException if any argument is {@code null}
+     */
+    public static Stylesheet flatten(Stylesheet stylesheet, //
+                                     NestingExpansion expansion,
+                                     Consumer<Diagnostic> diagnostics) {
         Objects.requireNonNull(stylesheet, "stylesheet");
         Objects.requireNonNull(expansion, "expansion");
+        Objects.requireNonNull(diagnostics, "diagnostics");
 
-        Flattener flattener = new Flattener(expansion);
+        Flattener flattener = new Flattener(expansion, diagnostics);
         List<Node> children = new ArrayList<>(stylesheet.children().size());
         for (Node child : stylesheet.children()) {
             flattener.child(child, null, children);
@@ -115,8 +160,20 @@ public final class Flattener {
             return;
         }
 
+        // Asked before expanding as well as after: the product is a lower bound on the
+        // result, and expanding first would build the very list the budget exists to refuse.
+        if (parent != null && multipliesPastBudget(parent, rule.selectors())) {
+            reportBudget(rule);
+            return;
+        }
+
         SelectorList selectors =
             parent == null ? rule.selectors() : NestingExpander.absolutize(rule.selectors(), parent, this.expansion);
+
+        if (parent != null && count(selectors, 0) > MAX_SELECTORS) {
+            reportBudget(rule);
+            return;
+        }
 
         List<Node> run = new ArrayList<>();
 
@@ -131,6 +188,54 @@ public final class Flattener {
         }
 
         emit(selectors, run, rule.span(), out);
+    }
+
+    private static boolean multipliesPastBudget(SelectorList parent, //
+                                                SelectorList nested) {
+        return (long) parent.selectors().size() * nested.selectors().size() > MAX_SELECTORS;
+    }
+
+    /**
+     * Counts the complex selectors in a list, those inside a functional pseudo-class included.
+     *
+     * <p>The {@code :is()} expansion keeps the top-level list short and nests the parent
+     * inside every alternative instead, so the top-level size alone would miss the growth.
+     * The walk stops as soon as the budget is exceeded, which bounds its own cost: a selector
+     * that shares one parent many times over is exponential to walk in full.
+     *
+     * @param soFar the count carried in from the selectors already walked
+     * @return the running count, which is past {@link #MAX_SELECTORS} if the walk stopped early
+     */
+    private static int count(SelectorList selectors, //
+                             int soFar) {
+        int counted = soFar;
+
+        for (ComplexSelector complex : selectors.selectors()) {
+            if (++counted > MAX_SELECTORS) {
+                return counted;
+            }
+
+            for (CombinatorStep step : complex.steps()) {
+                for (SimpleSelector simple : step.compound().simples()) {
+                    if (simple instanceof PseudoClassSelector pseudo && pseudo.selectors() != null) {
+                        counted = count(pseudo.selectors(), counted);
+
+                        if (counted > MAX_SELECTORS) {
+                            return counted;
+                        }
+                    }
+                }
+            }
+        }
+
+        return counted;
+    }
+
+    private void reportBudget(StyleRule rule) {
+        this.diagnostics.accept(Diagnostic.error("flattening this rule needs more than "
+                                                 + MAX_SELECTORS
+                                                 + " selectors, so it and the rules nested in it were dropped",
+                                                 rule.span()));
     }
 
     private void groupRule(ConditionalGroupRule group, //

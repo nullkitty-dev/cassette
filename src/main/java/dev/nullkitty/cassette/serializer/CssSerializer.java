@@ -84,9 +84,8 @@ public final class CssSerializer {
         Objects.requireNonNull(options, "options");
         Objects.requireNonNull(diagnostics, "diagnostics");
 
-        Stylesheet target =
-            options.nesting() == NestingMode.FLATTEN ? Flattener.flatten(stylesheet, options.nestingExpansion())
-                                                     : stylesheet;
+        Stylesheet target = options.nesting() == NestingMode.FLATTEN
+            ? Flattener.flatten(stylesheet, options.nestingExpansion(), diagnostics) : stylesheet;
 
         return new CssWriter(options, diagnostics).write(target);
     }
@@ -139,9 +138,8 @@ public final class CssSerializer {
         Objects.requireNonNull(sources, "sources");
         Objects.requireNonNull(diagnostics, "diagnostics");
 
-        Stylesheet target =
-            options.nesting() == NestingMode.FLATTEN ? Flattener.flatten(stylesheet, options.nestingExpansion())
-                                                     : stylesheet;
+        Stylesheet target = options.nesting() == NestingMode.FLATTEN
+            ? Flattener.flatten(stylesheet, options.nestingExpansion(), diagnostics) : stylesheet;
 
         // The tree's own span length is the source character count, and survives both
         // tree-in/tree-out stages; a hand-built tree reports nothing and takes the floor.

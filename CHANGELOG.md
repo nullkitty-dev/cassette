@@ -11,6 +11,14 @@
 
 * **Deep bracket nesting inside a selector no longer needs memory quadratic in the depth.**
 
+* **Flattening no longer multiplies without limit.**
+  Twenty-two nested levels of two selectors each turned 400 bytes into 419 MB.
+  A rule that would flatten to more than 4,096 selectors is now dropped and reported as an error.
+
+### Added
+
+* **`Flattener.flatten(Stylesheet, NestingExpansion, Consumer<Diagnostic>)`**, which reports each rule the selector budget dropped.
+
 ### Changed
 
 * **`Optimizations.all()` and a bare `-O` no longer include `dropZeroUnits` and `compactNumbers`.**

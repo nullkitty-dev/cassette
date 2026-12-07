@@ -2,6 +2,7 @@ package dev.nullkitty.cassette.serializer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Nested;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import dev.nullkitty.cassette.ast.Specificity;
 import dev.nullkitty.cassette.ast.StyleRule;
 import dev.nullkitty.cassette.ast.Stylesheet;
+import dev.nullkitty.cassette.diagnostics.Diagnostic;
 import dev.nullkitty.cassette.parser.CssParser;
 
 /**
@@ -169,6 +171,98 @@ class FlatteningTest {
         void leavesATopLevelAmpersandAlone() {
             // At the top level '&' has no parent to stand for; rewriting it would be a guess.
             assertThat(flatten("& .a { top: 0 }")).isEqualTo("& .a{top:0}");
+        }
+    }
+
+    /**
+     * Flattening multiplies selectors, so a few hundred bytes of nesting can ask for gigabytes.
+     */
+    @Nested
+    class SelectorBudget {
+
+        @Test
+        void dropsARuleWhoseSelectorsMultiplyPastTheBudgetWhenDuplicating() {
+            List<Diagnostic> diagnostics = new ArrayList<>();
+
+            Stylesheet flat = Flattener.flatten(CssParser.parse(nestedPairs(30)).ast(),
+                                                NestingExpansion.DUPLICATE,
+                                                diagnostics::add);
+
+            assertThat(flat.children()).isEmpty();
+            assertThat(diagnostics).singleElement()
+                                   .satisfies(error -> assertThat(error.message()).contains("more than 4096 selectors"));
+        }
+
+        @Test
+        void dropsARuleWhoseSelectorsMultiplyPastTheBudgetWhenWrapping() {
+            List<Diagnostic> diagnostics = new ArrayList<>();
+
+            Stylesheet flat = Flattener.flatten(CssParser.parse(nestedPairs(30)).ast(),
+                                                NestingExpansion.IS_WRAP,
+                                                diagnostics::add);
+
+            assertThat(flat.children()).isEmpty();
+            assertThat(diagnostics).singleElement()
+                                   .satisfies(error -> assertThat(error.message()).contains("more than 4096 selectors"));
+        }
+
+        @Test
+        void keepsTheAncestorsThatFitTheBudget() {
+            // Every level declares something, so the levels below the budget still write a rule.
+            StringBuilder css = new StringBuilder();
+            for (int level = 0; level < 30; level++) {
+                css.append(".a").append(level).append(",.b").append(level).append("{top:").append(level).append(';');
+            }
+
+            css.append("}".repeat(30));
+
+            List<Diagnostic> diagnostics = new ArrayList<>();
+            Stylesheet flat = Flattener.flatten(CssParser.parse(css.toString()).ast(),
+                                                NestingExpansion.DUPLICATE,
+                                                diagnostics::add);
+
+            // 2, 4, ... 4096 selectors fit: twelve levels. The thirteenth needs 8192.
+            assertThat(flat.children()).hasSize(12);
+            assertThat(diagnostics).hasSize(1);
+        }
+
+        @Test
+        void leavesOrdinaryNestingAlone() {
+            List<Diagnostic> diagnostics = new ArrayList<>();
+
+            Stylesheet flat = Flattener.flatten(CssParser.parse(nestedPairs(5)).ast(),
+                                                NestingExpansion.DUPLICATE,
+                                                diagnostics::add);
+
+            assertThat(flat.children()).hasSize(1);
+            assertThat(diagnostics).isEmpty();
+        }
+
+        @Test
+        void reportsTheDropThroughTheSerializersSink() {
+            List<Diagnostic> diagnostics = new ArrayList<>();
+            SerializerOptions options = SerializerOptions.builder() //
+                                                         .nesting(NestingMode.FLATTEN) //
+                                                         .formatting(Formatting.MINIFIED) //
+                                                         .build();
+
+            String css = CssSerializer.serialize(CssParser.parse(nestedPairs(30)).ast(), options, diagnostics::add);
+
+            assertThat(css).isEmpty();
+            assertThat(diagnostics).hasSize(1);
+        }
+
+        /**
+         * {@code levels} rules nested in one another, two selectors each, declaring once at
+         * the bottom: flat, that is two to the power of {@code levels} selectors.
+         */
+        private static String nestedPairs(int levels) {
+            StringBuilder css = new StringBuilder();
+            for (int level = 0; level < levels; level++) {
+                css.append(".a").append(level).append(",.b").append(level).append('{');
+            }
+
+            return css.append("top:0").append("}".repeat(levels)).toString();
         }
     }
 
