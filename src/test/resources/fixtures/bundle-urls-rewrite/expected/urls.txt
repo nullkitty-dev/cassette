@@ -1,0 +1,22 @@
+@import "missing-relative.css";
+
+@import url(https://example.org/unresolved.css);
+
+@font-face {
+  font-family: "Inter";
+  src: url(inter.woff2?from=fonts/fonts.css) format("woff2");
+}
+
+@media screen {
+  :root {
+    --logo: url("logo.svg?from=theme.css");
+  }
+
+  .logo {
+    background: var(--logo);
+  }
+}
+
+.hero {
+  background: url(img/hero.jpg?from=main.css);
+}

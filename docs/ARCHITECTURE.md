@@ -622,7 +622,7 @@ serializer/    CssSerializer, SerializerOptions, NestingMode, Formatting, Nestin
                MapPass                                          - package-private
 
 bundle/        Bundler, BundleOptions, BundleResult, Importer, Source, SourceIndex,
-               Origin                                           - exported
+               Origin, Urls, UrlRewriter, UrlReference          - exported
                ImportPrelude                                    - package-private
 
 sourcemap/     SourceMap                                        - exported

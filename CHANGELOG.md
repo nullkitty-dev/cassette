@@ -23,6 +23,11 @@
 
 * **`Flattener.flatten(Stylesheet, NestingExpansion, Consumer<Diagnostic>)`**, which reports each rule the selector budget dropped.
 
+* **`Urls.rewrite(Stylesheet, UrlRewriter)`**, which offers every `url()` in a tree to a caller's function and writes the answers back.
+  A bundler uses it to make relative URLs fit the combined file, or to append a content hash.
+  Both spellings, `url(x)` and `url("x")`, arrive as one `UrlReference`, and its span names the file the URL was written in.
+  URLs in custom properties and in `@font-face` are included; the specifier of an `@import` is not.
+
 ### Changed
 
 * **`@starting-style` and `@scope` parse as `ConditionalGroupRule`, not `AtRule`.**

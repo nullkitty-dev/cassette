@@ -1,0 +1,2 @@
+:root { --logo: url("logo.svg"); }
+.logo { background: var(--logo); }

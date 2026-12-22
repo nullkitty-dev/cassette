@@ -19,8 +19,9 @@ Each `@import` the caller's importer can resolve is replaced by the imported she
 Every node in the result is traceable to the file and offset it came from.
 
 **What it is not.**
-Not a module bundler: no tree-shaking, no code splitting, no dependency graph output, no asset rewriting.
-`url()` contents are not rewritten when a file moves, because that needs a base-URL model and a notion of what a relative reference means, both of which the importer owns.
+Not a module bundler: no tree-shaking, no code splitting, no dependency graph output.
+cassette has no base-URL model and no notion of what a relative reference means, so it never decides what a `url()` becomes when a file moves.
+The caller decides that, through [`Urls.rewrite`](#url-contents-are-rewritten-by-the-callers-function).
 Not a resolver: cassette never touches a filesystem, a classpath or a network.
 It hands a specifier to an `Importer` and takes bytes back.
 
@@ -236,6 +237,59 @@ Because it is a real AST comment, `Formatting.MINIFIED` strips it for free and p
 Source ids containing `*/` are escaped when written into a banner.
 An id is caller-supplied text, and a banner that terminates its own comment turns the rest of the stylesheet into garbage.
 
+### `url()` contents are rewritten by the caller's function
+
+Inlining an `@import` moves CSS into another file, and a relative `url()` in it then points somewhere else.
+`Urls.rewrite(stylesheet, rewriter)` offers every `url()` in a tree to a `UrlRewriter` and writes the answers back.
+
+```java
+BundleResult bundle = Bundler.bundle(sources, options);
+
+Stylesheet rewritten = Urls.rewrite(bundle.ast(), reference -> {
+    String file = bundle.sourceIndex().resolve(reference.span()).sourceId();
+    return relativeToOutput(file, reference.value());
+});
+```
+
+**The caller owns resolution, cassette owns finding and writing.**
+The rewriter decides whether a URL is relative, what it is relative to, and whether one that cannot be resolved is an error.
+An exception it throws reaches the caller of `Urls.rewrite` unchanged.
+cassette supplies what a parser knows: where the URLs are, in both spellings, and how to write a changed one so that it reads back as the same URL.
+
+**Both spellings arrive as one `UrlReference`.**
+`url(a.png)` is a `UrlToken`, and `url("a.png")` is a `FunctionValue` holding a `StringToken`.
+A `NodeTransform` that handles one of the two misses the other without any error.
+`UrlReference` carries the decoded value, the span of the whole `url(…)`, and whether it was quoted.
+Arguments after the string are URL modifiers, as in `url("a.png" crossorigin(anonymous))`, and stay as they are.
+
+**The span is the provenance.**
+`SourceIndex.resolve(span)` names the file the URL was written in, so `Urls.rewrite` takes no `SourceIndex` and works the same on a bundle and on a single parse.
+
+**Custom property values are walked.**
+`Optimizer` skips them, because optimizing token soup means guessing what a value means.
+A URL needs no guess: a url-token or a `url("…")` function is a URL wherever it appears.
+For the same reason the walk covers the block of an at-rule the parser keeps as tokens, which is where the `src` of an `@font-face` sits.
+
+**What is not offered:**
+
+* The prelude of `@import`, whose specifier the `Importer` owns, and of `@namespace`, whose URL names no resource.
+* A bare string that a property treats as a URL, such as `image-set("a.png" 1x)`.
+  A string token does not say whether it is a URL.
+* The `src()` function, a bad-url token, and a `url` function whose first argument is not a string.
+
+**An `@import` that stays in the output keeps its specifier.**
+When it came from an inlined file, a relative specifier is then relative to the wrong file.
+A caller that moves files has to inline every relative import.
+
+**The serializer chooses the spelling.**
+A changed URL replaces its node and keeps the node's type, its span and its `terminated` flag.
+`Escaping.url` writes a `UrlToken` unquoted where the value can be a url-token body and quoted otherwise, and that depends on the output encoding.
+So a quoted URL stays quoted, and an unquoted one stays unquoted unless the new value needs quotes.
+Keeping the span means a source map points the new URL at where the old one was written.
+
+**A URL the rewriter leaves alone costs no rebuild.**
+The walk compares by identity, as `Optimizer` does, and returns the same `Stylesheet` instance when nothing changed.
+
 ---
 
 ## Surface
@@ -288,6 +342,17 @@ public final class Bundler {
     public static BundleResult bundle(List<Source> sources);
     public static BundleResult bundle(List<Source> sources, BundleOptions options);
     public static BundleResult bundle(Source source, BundleOptions options);
+}
+
+public record UrlReference(String value, SourceSpan span, boolean quoted) { }
+
+@FunctionalInterface
+public interface UrlRewriter {
+    String rewrite(UrlReference reference);    // reference.value() declines
+}
+
+public final class Urls {
+    public static Stylesheet rewrite(Stylesheet stylesheet, UrlRewriter rewriter);
 }
 ```
 
@@ -370,6 +435,11 @@ fixtures/bundle-import-media/
 
 `TokenizerFixtureTest` and `ParserFixtureTest` skip bundle fixtures.
 `SerializerFixtureTest` assembles instead of parsing and is otherwise unchanged.
+
+**URL rewriting** has a fixture variant of its own, `urls.txt`, asserted by `UrlsFixtureTest`.
+It holds the serialized tree after a rewriter appended a suffix to every URL, so the golden shows which URLs were offered.
+In a bundle fixture the suffix names the source each URL resolved to.
+`UrlsPropertiesTest` holds two properties: a declining rewriter returns the same tree, and any value a rewriter returns reads back as that value under both identifier encodings.
 
 **Cases that need a fixture rather than a unit test**, because the interesting part is the whole output: the four prelude wrappings and their combination; `supports()` with a bare declaration versus a compound condition; a cycle; a diamond, where one file is reached twice and must appear twice; an unresolved import surviving; an import hoisted out of a `@media` wrapper with its condition re-attached; `@charset` in a non-first source.
 `bundle-hoist-reattached` carries two wrappers that re-attach and one that cannot, in one file.

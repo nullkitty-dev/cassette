@@ -507,6 +507,28 @@ Shrinking the buffer has since closed most of the gap.
 
 The consequence for a caller is one sentence: a bundle of ordinary-sized partials quietly avoids a cost that one concatenated megabyte-plus stylesheet would pay.
 
+### A URL rewrite that changes nothing allocates 56 bytes
+
+`UrlsBenchmark.declining` runs `Urls.rewrite` with a rewriter that returns every URL unchanged.
+It allocates 56 to 66 B per call on the three corpus entries: the walker and its two method references.
+The figure does not grow with the tree or with the number of URLs.
+The JIT removes the `UrlReference` and the `SourceSpan` built per URL, because neither escapes the rewriter.
+A rewriter that stores its references pays for them.
+
+| corpus | `url()` count | `declining` | `appending` |
+|--------|--------------:|------------:|------------:|
+| SMALL  |             2 |    56 B/op  |   1,584 B/op |
+| MEDIUM |            25 |    57 B/op  |  34,929 B/op |
+| LARGE  |             0 |    66 B/op  |      67 B/op |
+
+`appending` changes every URL, so it rebuilds each node above one: about 1.4 kB per URL in Bootstrap.
+
+The corpus is a thin witness here.
+The Tailwind entry holds no `url()` at all, so LARGE measures the walk and nothing else.
+
+These are allocation figures from a `-Pjmh.quick` run, which the gc profiler reports to within a byte.
+The times of that run are not recorded: one fork and three iterations do not carry a timing claim.
+
 ---
 
 ## Source maps

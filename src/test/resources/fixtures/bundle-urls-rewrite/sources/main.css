@@ -1,0 +1,5 @@
+@import "fonts/fonts.css";
+@import "theme.css" screen;
+@import url(https://example.org/unresolved.css);
+
+.hero { background: url(img/hero.jpg); }

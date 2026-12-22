@@ -19,9 +19,12 @@
  * which source a span belongs to.
  *
  * <p>This is not a module bundler. There is no tree-shaking, no code splitting and no dependency
- * graph output, and {@code url()} contents are not rewritten when a file moves, which would need a
- * base-URL model this library does not have. Nor is it a resolver: cassette never touches a
- * filesystem, a classpath or a network. It hands a specifier to a caller-supplied importer and
- * takes bytes back.
+ * graph output. Nor is it a resolver: cassette never touches a filesystem, a classpath or a
+ * network. It hands a specifier to a caller-supplied importer and takes bytes back.
+ *
+ * <p>Inlining moves CSS into another file, and a relative {@code url()} then points somewhere
+ * else. This library has no base-URL model, so the caller decides what each URL becomes:
+ * {@link dev.nullkitty.cassette.bundle.Urls} offers every {@code url()} in a tree to a
+ * caller-supplied function and writes the answers back.
  */
 package dev.nullkitty.cassette.bundle;

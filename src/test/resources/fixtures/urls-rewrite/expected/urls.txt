@@ -1,0 +1,96 @@
+@import url(imported.css);
+
+@import "imported-string.css" screen;
+
+@namespace svg url(http://www.w3.org/2000/svg);
+
+@font-face {
+  font-family: "Inter";
+  src: url(fonts/inter.woff2?v=1) format("woff2"), url("fonts/inter.woff?v=1") format("woff");
+}
+
+:root {
+  --hero: url(img/hero.jpg?v=1);
+  --icon: url("img/icon.svg?v=1");
+  --not-a-url: "img/string.png";
+}
+
+.unquoted {
+  background: url(img/a.png?v=1) no-repeat;
+}
+
+.spaced {
+  background: url(img/b.png?v=1);
+}
+
+.double {
+  background: url("img/c.png?v=1");
+}
+
+.single {
+  background: url("img/d.png?v=1");
+}
+
+.upper {
+  background: URL("img/e.png?v=1");
+}
+
+.escaped {
+  background: url("img/f g.png?v=1");
+}
+
+.needs-quotes {
+  background: url("img/h (1).png?v=1");
+}
+
+.modifier {
+  background: url("img/i.png?v=1" crossorigin(anonymous));
+}
+
+.empty {
+  background: url(?v=1);
+}
+
+.data {
+  background: url(data:image/gif;base64,R0lGODlhAQABAAAAACw=?v=1);
+}
+
+.set {
+  background: image-set(url(img/j.png?v=1) 1x, url("img/j@2x.png?v=1") 2x);
+  background: image-set("img/bare-string.png" 1x);
+}
+
+.source {
+  background: src("img/src-function.png");
+}
+
+.bad {
+  background:;
+}
+
+.cursor {
+  cursor: url(cursors/k.cur?v=1) 4 4, auto;
+}
+
+.mask {
+  mask: url(#local-fragment?v=1);
+}
+
+@media (min-width: 40em) {
+  .nested {
+    background: url(img/l.png?v=1);
+    &:hover {
+      background: url(img/m.png?v=1);
+    }
+  }
+}
+
+@supports (background: url(img/n.png?v=1)) {
+  .supported {
+    background: url(img/o.png?v=1);
+  }
+}
+
+@document url(https://example.org/?v=1) {
+  .document {background: url(img/p.png?v=1);}
+}

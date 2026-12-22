@@ -1,0 +1,51 @@
+@import url(imported.css);
+@import "imported-string.css" screen;
+@namespace svg url(http://www.w3.org/2000/svg);
+
+@font-face {
+  font-family: "Inter";
+  src: url(fonts/inter.woff2) format("woff2"), url("fonts/inter.woff") format("woff");
+}
+
+:root {
+  --hero: url(img/hero.jpg);
+  --icon: url("img/icon.svg");
+  --not-a-url: "img/string.png";
+}
+
+.unquoted { background: url(img/a.png) no-repeat; }
+.spaced { background: url(  img/b.png  ); }
+.double { background: url("img/c.png"); }
+.single { background: url('img/d.png'); }
+.upper { background: URL("img/e.png"); }
+.escaped { background: url(img/f\20 g.png); }
+.needs-quotes { background: url("img/h (1).png"); }
+.modifier { background: url("img/i.png" crossorigin(anonymous)); }
+.empty { background: url(); }
+.data { background: url(data:image/gif;base64,R0lGODlhAQABAAAAACw=); }
+
+.set {
+  background: image-set(url(img/j.png) 1x, url("img/j@2x.png") 2x);
+  background: image-set("img/bare-string.png" 1x);
+}
+
+.source { background: src("img/src-function.png"); }
+.bad { background: url(img/bad url.png); }
+.cursor { cursor: url(cursors/k.cur) 4 4, auto; }
+.mask { mask: url(#local-fragment); }
+
+@media (min-width: 40em) {
+  .nested {
+    background: url(img/l.png);
+
+    &:hover { background: url(img/m.png); }
+  }
+}
+
+@supports (background: url(img/n.png)) {
+  .supported { background: url(img/o.png); }
+}
+
+@document url(https://example.org/) {
+  .document { background: url(img/p.png); }
+}

@@ -39,12 +39,18 @@ The loader parses nothing about it, so a fixture can assert whatever a case need
 | `ast.txt`                           | `ParserFixtureTest`     | the tree and its diagnostics              |
 | `<nesting>.<min>.<compat>.css`      | `SerializerFixtureTest` | serializer output                         |
 | `bundle.txt`                        | `BundleFixtureTest`     | a multi-source tree and its segment table |
+| `urls.txt`                          | `UrlsFixtureTest`       | the output after every URL was rewritten  |
 | `<nesting>.<min>.<compat>.map.txt`  | `SourceMapFixtureTest`  | source maps, decoded                      |
 | `<nesting>.<min>.<compat>.map.json` | `SourceMapFixtureTest`  | source maps                               |
 
 `bundle.txt` is `ast.txt` plus a segment table, and only a bundle fixture has one.
 The table is there because **tree order and span order diverge in a bundle**: a tree is in cascade order and the coordinate space is in decode order, so a hoisted `@import` can be the first child of the tree and start halfway through the offsets.
 A dump showing only spans would read as though the tree were shuffled.
+
+`urls.txt` is the serialized tree after `Urls.rewrite` appended a suffix to every URL it offered.
+A single-input fixture appends `?v=1`.
+A bundle fixture appends `?from=` and the id of the source the URL was written in.
+A URL without the suffix was not offered.
 
 `.map.txt` is a source map **decoded**, one line per mapping:
 

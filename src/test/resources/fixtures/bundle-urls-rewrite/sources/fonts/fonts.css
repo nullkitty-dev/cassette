@@ -1,0 +1,6 @@
+@import "missing-relative.css";
+
+@font-face {
+  font-family: "Inter";
+  src: url(inter.woff2) format("woff2");
+}
