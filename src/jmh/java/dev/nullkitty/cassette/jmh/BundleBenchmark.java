@@ -26,6 +26,7 @@ import dev.nullkitty.cassette.bundle.Importer;
 import dev.nullkitty.cassette.bundle.Source;
 import dev.nullkitty.cassette.diagnostics.Diagnostic;
 import dev.nullkitty.cassette.lexer.SourceText;
+import dev.nullkitty.cassette.lexer.TokenBuffer;
 import dev.nullkitty.cassette.parser.CssParser;
 import dev.nullkitty.cassette.parser.DecodedSource;
 
@@ -114,6 +115,15 @@ import dev.nullkitty.cassette.parser.DecodedSource;
  * than suspicious. Its imports are bare specifiers, so the contents are spliced in with no
  * wrapper; a prelude implying {@code @media} or {@code @layer} allocates one group rule per
  * import, which is a per-import constant and not the thing being measured.
+ *
+ * <h2>{@link #tokenizeEach} stands beside the ladder, not on it</h2>
+ *
+ * <p>Every rung above parses, and every gap between them is about the bundler.
+ * {@link #tokenizeEach} is the one benchmark here that builds no tree, and it exists to give
+ * {@code ParseBenchmark.tokenize} a seven-source control. That pair, and only that pair, can say
+ * whether tokenizing one large stylesheet costs more than tokenizing the same bytes cut up, which
+ * is a question about {@code TokenBuffer}'s arrays and G1's humongous threshold rather than about
+ * bundling. It is documented apart so its number is never read as part of the ladder.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
@@ -131,6 +141,12 @@ public class BundleBenchmark {
 
     private List<Source> chunks;
 
+    /**
+     * The same chunks decoded once, for {@link #tokenizeEach}; see its note on why setup and not
+     * the benchmark does this.
+     */
+    private List<SourceText> decodedChunks;
+
     private Source entry;
 
     private BundleOptions resolving;
@@ -142,6 +158,18 @@ public class BundleBenchmark {
 
         StringBuilder imports = new StringBuilder();
         Map<String, Source> byId = new HashMap<>();
+
+        // Bases run over decoded characters and not bytes, the same rule
+        // decodeToSourceThenParseEach follows: a byte count misaligns every source after the
+        // first one that held a BOM or a CRLF.
+        this.decodedChunks = new ArrayList<>(this.chunks.size());
+        int base = 0;
+
+        for (Source chunk : this.chunks) {
+            SourceText decoded = SourceText.decode(chunk.content(), null, base);
+            this.decodedChunks.add(decoded);
+            base += decoded.length();
+        }
 
         for (Source chunk : this.chunks) {
             imports.append("@import \"").append(chunk.id()).append("\";\n");
@@ -212,6 +240,33 @@ public class BundleBenchmark {
         }
 
         blackhole.consume(diagnostics);
+    }
+
+    /**
+     * The control for {@code ParseBenchmark.tokenize}: a token buffer per chunk, and no tree.
+     *
+     * <p>Decoding happens in {@link #splitCorpus} rather than here, exactly as
+     * {@code ParseBenchmark.tokenize} has it, so neither side of that comparison pays a decoder
+     * and what is left is the scan and the buffer. Without this benchmark the only decode-free
+     * figure in the suite is the one-file one, and a one-against-seven claim about tokenizing has
+     * nothing to stand on; a draft of the write-up reached for the
+     * {@code -XX:G1HeapRegionSize=32m} ratio instead, which measures a different thing entirely.
+     *
+     * <p>What the pair is for: {@code TokenBuffer} sizes its arrays from the length of the source
+     * it is handed, so one 3.6 MB source and seven of 228–712 kB allocate close to the same bytes
+     * in very different shapes. Above G1's humongous threshold, half a region, the large one's
+     * arrays leave the young-generation fast path and the small ones do not. This is the
+     * measurement that says what that costs, and the split the corpus already produces is the
+     * control, so it costs one method rather than a second corpus.
+     *
+     * <p>Read it against {@code ParseBenchmark.tokenize} at the same corpus entry and nothing
+     * else. It is not comparable to the rungs above, which all build trees.
+     */
+    @Benchmark
+    public void tokenizeEach(Blackhole blackhole) {
+        for (SourceText chunk : this.decodedChunks) {
+            blackhole.consume(TokenBuffer.tokenize(chunk));
+        }
     }
 
     /**
