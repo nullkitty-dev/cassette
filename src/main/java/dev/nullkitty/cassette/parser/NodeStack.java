@@ -80,27 +80,31 @@ final class NodeStack {
     }
 
     /**
-     * Opens one more level of nesting, unless {@code limit} levels are open already.
+     * Opens one more level of nesting, unless it would take the depth past {@code limit}.
      *
+     * @param cost  how much of the depth the level takes
      * @param limit the deepest nesting allowed
      * @return whether the level was opened; a caller that got {@code false} must not call
-     *         {@link #ascend()}
+     *         {@link #ascend(int)}
      */
-    boolean descend(int limit) {
-        if (this.depth == limit) {
+    boolean descend(int cost, //
+                    int limit) {
+        if (this.depth + cost > limit) {
             return false;
         }
 
-        this.depth++;
+        this.depth += cost;
 
         return true;
     }
 
     /**
      * Closes the level the matching {@link #descend} opened.
+     *
+     * @param cost the cost that {@link #descend} was given
      */
-    void ascend() {
-        this.depth--;
+    void ascend(int cost) {
+        this.depth -= cost;
     }
 
     /**

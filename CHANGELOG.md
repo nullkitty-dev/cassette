@@ -8,6 +8,8 @@
   The 512-level bound covered brackets only.
   About three thousand nested style rules, group rules or `:is()` lists threw `StackOverflowError`.
   One bound now covers all of them, and the parse reports `nesting too deep` once.
+  A nested selector list counts as four levels, because it takes about four times the stack, so `:is()` nests at most 128 deep.
+  The bound holds on a 512 KB thread stack.
 
 * **Deep bracket nesting inside a selector no longer needs memory quadratic in the depth.**
 

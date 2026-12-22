@@ -49,9 +49,20 @@ abstract class TokenCursor {
     /**
      * Depth of nesting past which parsing stops rather than recursing further.
      *
-     * <p>Blocks, functions, nested rules and nested selector lists all count toward it.
+     * <p>Blocks, functions, nested rules and nested selector lists all count toward it. A level
+     * of any of them takes at most 0.9 KB of stack, except a nested selector list, which takes
+     * {@link #SELECTOR_LIST_COST} levels. The whole bound then fits in a 512 KB thread stack.
      */
     private static final int MAX_DEPTH = 512;
+
+    /**
+     * How many levels of {@link #MAX_DEPTH} one nested selector list takes.
+     *
+     * <p>A functional pseudo-class such as {@code :is(} recurses through eleven methods per
+     * level, about 2.2 KB of stack. That is four times what a bracket or a nested rule takes, so
+     * at a cost of one, 512 nested {@code :is(} overflowed a 1 MB stack.
+     */
+    protected static final int SELECTOR_LIST_COST = 4;
 
     protected final TokenBuffer tokens;
 
@@ -383,7 +394,20 @@ abstract class TokenCursor {
     }
 
     /**
-     * Opens one level of nesting, or reports that the parse is already {@link #MAX_DEPTH} deep.
+     * Opens one level of nesting that costs one level of {@link #MAX_DEPTH}.
+     *
+     * @param opener index of the token that opens the level, for the diagnostic
+     * @return whether the caller may recurse; on {@code false} it must consume its construct
+     *         without recursing and must not call {@link #ascend()}
+     * @see #descend(int, int)
+     */
+    protected final boolean descend(int opener) {
+        return descend(opener, 1);
+    }
+
+    /**
+     * Opens one level of nesting, or reports that it would take the parse past
+     * {@link #MAX_DEPTH}.
      *
      * <p>Every recursion in the parse goes through here: a bracket, a nested rule and a
      * nested selector list. A {@code StackOverflowError} is not one of the failure modes
@@ -391,23 +415,37 @@ abstract class TokenCursor {
      * leaves the other two to overflow.
      *
      * @param opener index of the token that opens the level, for the diagnostic
+     * @param cost   how many levels of {@link #MAX_DEPTH} this level takes
      * @return whether the caller may recurse; on {@code false} it must consume its construct
-     *         without recursing and must not call {@link #ascend()}
+     *         without recursing and must not call {@link #ascend(int)}
      */
-    protected final boolean descend(int opener) {
-        if (this.stack.descend(MAX_DEPTH)) {
+    protected final boolean descend(int opener, //
+                                    int cost) {
+        if (this.stack.descend(cost, MAX_DEPTH)) {
             return true;
         }
 
         if (this.stack.claimDepthReport()) {
-            error("nesting too deep, stopped at " + MAX_DEPTH + " levels", this.tokens.span(opener));
+            error("nesting too deep, stopped at the depth bound of " + MAX_DEPTH, this.tokens.span(opener));
         }
 
         return false;
     }
 
+    /**
+     * Closes a level that {@link #descend(int)} opened.
+     */
     protected final void ascend() {
-        this.stack.ascend();
+        ascend(1);
+    }
+
+    /**
+     * Closes a level that {@link #descend(int, int)} opened.
+     *
+     * @param cost the cost that {@link #descend(int, int)} was given
+     */
+    protected final void ascend(int cost) {
+        this.stack.ascend(cost);
     }
 
     /**

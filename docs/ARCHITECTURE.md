@@ -308,6 +308,16 @@ Brackets, nested style rules, nested group rules and nested selector lists all d
 Each recurses through a different path, and the first version bounded brackets alone: three thousand nested `a{` or `:is(` overflowed the stack.
 The count lives in `NodeStack`, the one object every cursor of a parse shares, since a count per cursor bounds each recursion and not their sum.
 
+**A nested selector list costs four levels of the count.**
+The kinds of nesting do not take the same stack per level.
+A bracket, a function or a nested rule takes 0.5 to 0.9 KB.
+A functional pseudo-class such as `:is(` recurses through eleven methods per level and takes about 2.2 KB.
+At one level each, 512 nested `:is(` overflowed the 1 MB default stack of x86-64 Linux.
+At four, the most a parse can use is about 440 KB, for 512 nested `@media` blocks, so the bound holds on a 512 KB stack.
+
+The tests that reach the bound parse on a thread with a 512 KB stack.
+The default stack is 1 MB on x86-64 and 2 MB on aarch64, so a test on the default stack passed on an aarch64 machine and failed on x86-64 CI.
+
 Past the bound nothing recurses.
 A bracket is closed where it stands and the rest consumed flat.
 A style rule is dropped with its block.

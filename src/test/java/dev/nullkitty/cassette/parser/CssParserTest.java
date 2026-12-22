@@ -7,6 +7,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,8 @@ import dev.nullkitty.cassette.diagnostics.Severity;
  * prelude as a black box beyond checking that it parsed.
  */
 class CssParserTest {
+
+    private static final long SMALL_STACK = 512 * 1024;
 
     @Nested
     class Rules {
@@ -333,7 +336,7 @@ class CssParserTest {
 
         @Test
         void reportsTheDepthBoundOnceRatherThanPerLevel() {
-            ParseResult result = CssParser.parse("a { top: " + "(".repeat(2000) + " }");
+            ParseResult result = parseOnSmallStack("a { top: " + "(".repeat(2000) + " }");
 
             assertThat(messages(result).stream().filter(m -> m.startsWith("nesting too deep"))).hasSize(1);
         }
@@ -363,21 +366,21 @@ class CssParserTest {
         void boundsNestedStyleRules() {
             // Rule nesting recurses through a different path than brackets do, so the bound
             // on one says nothing about the other.
-            ParseResult result = CssParser.parse("a{".repeat(100_000) + "top:0");
+            ParseResult result = parseOnSmallStack("a{".repeat(100_000) + "top:0");
 
             assertThat(messages(result).stream().filter(m -> m.startsWith("nesting too deep"))).hasSize(1);
         }
 
         @Test
         void boundsNestedGroupRules() {
-            ParseResult result = CssParser.parse("@media print{".repeat(100_000) + "a{top:0}");
+            ParseResult result = parseOnSmallStack("@media print{".repeat(100_000) + "a{top:0}");
 
             assertThat(messages(result).stream().filter(m -> m.startsWith("nesting too deep"))).hasSize(1);
         }
 
         @Test
         void boundsNestedSelectorLists() {
-            ParseResult result = CssParser.parse(":is(".repeat(100_000) + "a" + ")".repeat(100_000) + "{top:0}");
+            ParseResult result = parseOnSmallStack(":is(".repeat(100_000) + "a" + ")".repeat(100_000) + "{top:0}");
 
             assertThat(messages(result).stream().filter(m -> m.startsWith("nesting too deep"))).hasSize(1);
         }
@@ -388,14 +391,21 @@ class CssParserTest {
             String rules = "a{".repeat(300);
             String selector = ":is(".repeat(300) + "b" + ")".repeat(300);
 
-            ParseResult result = CssParser.parse(rules + selector + "{top:0}");
+            ParseResult result = parseOnSmallStack(rules + selector + "{top:0}");
 
             assertThat(messages(result).stream().filter(m -> m.startsWith("nesting too deep"))).hasSize(1);
         }
 
         @Test
         void keepsRulesNestedBelowTheDepthBound() {
-            ParseResult result = CssParser.parse("a{".repeat(100) + "top:0" + "}".repeat(100));
+            ParseResult result = parseOnSmallStack("a{".repeat(100) + "top:0" + "}".repeat(100));
+
+            assertThat(result.diagnostics()).isEmpty();
+        }
+
+        @Test
+        void keepsSelectorListsNestedBelowTheDepthBound() {
+            ParseResult result = parseOnSmallStack(":is(".repeat(100) + "a" + ")".repeat(100) + "{top:0}");
 
             assertThat(result.diagnostics()).isEmpty();
         }
@@ -921,6 +931,43 @@ class CssParserTest {
         ParseResult result = CssParser.parse(css);
         assertThat(result.ast()).isNotNull();
         return result.ast();
+    }
+
+    /**
+     * Parses on a thread with a 512 KB stack, half the default on x86-64 Linux.
+     *
+     * <p>The default stack differs by platform: 1 MB on x86-64 and 2 MB on aarch64. A test that
+     * reaches the depth bound on the default stack therefore passes or fails depending on the
+     * machine. A fixed stack makes it fail everywhere when the bound stops protecting it.
+     */
+    private static ParseResult parseOnSmallStack(String css) {
+        AtomicReference<ParseResult> result = new AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+
+        Thread parser = new Thread(null, () -> {
+            try {
+                result.set(CssParser.parse(css));
+            }
+            catch (Throwable thrown) {
+                failure.set(thrown);
+            }
+        }, "parse-on-small-stack", SMALL_STACK);
+
+        parser.start();
+
+        try {
+            parser.join();
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while parsing", e);
+        }
+
+        if (failure.get() != null) {
+            throw new AssertionError("the parse threw on a " + SMALL_STACK / 1024 + " KB stack", failure.get());
+        }
+
+        return result.get();
     }
 
     private static List<String> messages(ParseResult result) {
