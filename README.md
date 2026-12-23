@@ -72,7 +72,7 @@ What that does and does not mean for a reader:
 
 ```groovy
 dependencies {
-    implementation 'dev.nullkitty:cassette:1.0.0'
+    implementation 'dev.nullkitty:cassette:2.0.0'
 }
 ```
 
@@ -80,7 +80,7 @@ dependencies {
 <dependency>
   <groupId>dev.nullkitty</groupId>
   <artifactId>cassette</artifactId>
-  <version>1.0.0</version>
+  <version>2.0.0</version>
 </dependency>
 ```
 

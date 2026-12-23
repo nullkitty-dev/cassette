@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.0] - 2026-12-23
 
 ### Fixed
 
@@ -33,7 +33,9 @@
 ### Changed
 
 * **`@starting-style` and `@scope` parse as `ConditionalGroupRule`, not `AtRule`.**
+  This is the change that makes this release 2.0.0.
   A consumer switching on the node type sees a different type for the same input.
+  Code matching `AtRule` named `starting-style` or `scope` has to match `ConditionalGroupRule` instead.
   The rules inside both are now flattened, and a nested `@starting-style` is hoisted around its parent's selector like `@media`.
   `@scope` reads declarations written directly in it, at any level.
 
@@ -87,4 +89,5 @@ First public release.
 * Java 21 or later.
 * There is no cascade, no computed values and no CSSOM, and each is a stated non-goal.
 
+[2.0.0]: https://github.com/nullkitty-dev/cassette/releases/tag/v2.0.0
 [1.0.0]: https://github.com/nullkitty-dev/cassette/releases/tag/v1.0.0
